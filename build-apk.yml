@@ -108,6 +108,9 @@ jobs:
           fi
           grep -n "RECORD_AUDIO\|RecognitionService" "$M" || true
 
+      - name: Add the share-to-B.E.T.A. feature
+        run: python3 android-extras/apply_share_target.py
+
       - name: Build the APK
         working-directory: android
         run: |

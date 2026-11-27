@@ -1,3 +1,28 @@
+# B.E.T.A. 5.2 - deploy guide
+
+NEW in 5.2:
+1. **Share to B.E.T.A.** - in any app (Gallery, Chrome, Telegram, WhatsApp, screenshots...) tap Share and pick B.E.T.A.
+   A shared picture (or up to 4), PDF or text is attached to the message box and B.E.T.A. WAITS - type your question and
+   press send. Nothing is sent automatically. Big text becomes a file chip, same as Paste.
+2. Server update that was never uploaded as its own release: alert log in /api/health and "away" delay (PUSH_AWAY_S=3),
+   push tag removed so alerts no longer replace each other.
+
+Version number to look for: 5.2 (APP_VERSION is already bumped in app.py; /api/health should show "5.2").
+
+## What to do for 5.2
+1. Copy everything in this zip into the repo (same layout). New folder: `android-extras/` (the share code).
+   Changed: app.py, fcm_push.py, system_report.py, static/app.js, build-apk.yml and .github/workflows/build-apk.yml.
+2. Push. Render redeploys the server by itself.
+3. **A NEW APK IS REQUIRED** (the share target is native Android code, a web refresh is not enough):
+   GitHub -> Actions -> "Build Android APK" -> Run workflow -> download `beta-debug-apk`, install over the old app.
+   The build now runs `android-extras/apply_share_target.py`, which adds the plugin and the Share entry to the manifest.
+   Check the log of the step "Add the share-to-B.E.T.A. feature" says "Share filters added."
+4. Test: take a screenshot -> Share -> B.E.T.A. -> the picture appears as a chip -> type a question -> send.
+
+Limits: 4 attachments at once; pictures are shrunk to max 2048px; PDFs / text files up to 3 MB.
+
+(Notes below are from 5.1 and still apply.)
+
 # B.E.T.A. 5.1 - deploy guide
 
 NEW in 5.1: soft sound effects (taps, send, reply arrives, errors, switches, menus opening and closing, copy, mic on/off,

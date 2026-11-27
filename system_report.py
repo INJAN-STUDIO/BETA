@@ -172,6 +172,16 @@ def check_tts(x):
     return _res(SLOW if ms > 6000 else OK, "Voice answered (%d KB of audio)" % max(1, len(audio) // 1024), ms)
 
 
+def _recent_alerts(x, n=3):
+    """"2 min ago sent; 9 min ago skipped (you looked at the chat)" - why an alert did or did not go out."""
+    now = time.time(); out = []
+    for e in list(x.get("alert_log") or [])[-n:][::-1]:
+        mins = int((now - e["t"]) // 60)
+        ago = "just now" if mins < 1 else ("%d min ago" % mins if mins < 90 else "%d h ago" % (mins // 60))
+        out.append("%s: %s (%s)" % (ago, e["decision"], e["detail"]))
+    return (" Recent: " + "; ".join(out)) if out else ""
+
+
 def check_alerts(x):
     """'Notify me when a reply is ready': FCM for the Android app, browser push for the web page. Sends nothing."""
     f = x.get("fcm") or {}
@@ -182,7 +192,10 @@ def check_alerts(x):
             if last.get("ok") is False:
                 return _res(WARN, "Your last alert did not arrive: %s" % str(last.get("detail", ""))[:120], 0,
                             "Open the app and switch 'Notify me when a reply is ready' off and on again.")
-            return _res(OK, "Ready - %d phone%s registered" % (f["tokens"], "" if f["tokens"] == 1 else "s"))
+            rec = _recent_alerts(x)
+            bad = (x.get("alert_log") or [{}])[-1].get("decision") == "not delivered"
+            return _res(WARN if bad else OK, ("Ready - %d phone%s registered." % (f["tokens"], "" if f["tokens"] == 1 else "s")) + rec, 0,
+                        "The last alert was accepted by the server but not by Firebase - see the reason above." if bad else "")
         if web:
             return _res(OK, "Browser notifications are on")
         return _res(WARN, "Set up, but no phone is registered yet", 0,

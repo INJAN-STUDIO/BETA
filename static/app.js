@@ -2393,6 +2393,46 @@ function sendPresence(away) {
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'beta' }, body: JSON.stringify({ away }) }).catch(() => {});
   } catch (e) { /* ignore */ }
 }
+
+// ---- Share to B.E.T.A. (Android share sheet): a screenshot/photo/text shared from another app is attached here and
+// waits for your question. It is never sent automatically. ----
+const shareNative = nativePlugin('ShareTarget');
+let shareReady = false, sharePulling = false;
+async function pullShared() {
+  if (!shareNative || !shareReady || sharePulling) return;
+  sharePulling = true;
+  try {
+    const res = await shareNative.getPending();
+    const items = (res && res.items) || [];
+    let added = 0, textBits = [], skipped = 0, full = false;
+    for (const it of items) {
+      skipped += it.skipped || 0;
+      for (const im of (it.images || []).concat(it.files || [])) {
+        if (attachments.length >= 4) { full = true; skipped++; continue; }
+        attachments.push({ name: im.name, data: im.data }); added++;
+      }
+      const t = [it.subject, it.text].filter((x) => x && x.trim()).join('\n').trim();
+      if (t) textBits.push(t);
+    }
+    if (textBits.length) {
+      const before = attachments.length;
+      await pasteText(textBits.join('\n\n'));
+      added += Math.max(1, attachments.length - before);
+    }
+    if (!items.length) return;
+    renderChips();
+    hide('attach-sheet');
+    $('input').focus();
+    if (added || textBits.length) toast('Shared to B.E.T.A. - ask your question and send' + (skipped ? ' (' + skipped + ' item' + (skipped > 1 ? 's' : '') + ' skipped: ' + (full ? 'max 4 attachments' : 'too big or unreadable') + ')' : ''), false, 5000);
+    else if (skipped) toast("Couldn't use what was shared (too big or unreadable)", true);
+  } catch (e) { /* ignore */ }
+  finally { sharePulling = false; }
+}
+if (shareNative && shareNative.addListener) {
+  try { shareNative.addListener('shared', pullShared); } catch (e) { /* ignore */ }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullShared(); });
+}
+
 document.addEventListener('visibilitychange', () => sendPresence(isAway()));
 window.addEventListener('pagehide', () => sendPresence(true));
 window.addEventListener('pageshow', () => { lastPresence = null; sendPresence(isAway()); });
@@ -2651,6 +2691,7 @@ async function startApp(fromId) {
   syncPushSub();
   startK10Watch();
   lastPresence = null; sendPresence(isAway());
+  shareReady = true; pullShared();
   if (st.active_job) {            // a reply was still being worked on when the page reloaded
     currentJob = st.active_job;
     setBusy(true);

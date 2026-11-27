@@ -112,7 +112,7 @@ def send_one(token, title, body):
         "token": token,
         "notification": {"title": title, "body": body},
         "android": {"priority": "HIGH", "ttl": "3600s",
-                    "notification": {"channel_id": CHANNEL_ID, "tag": "beta", "default_sound": True}},
+                    "notification": {"channel_id": CHANNEL_ID, "default_sound": True}},
     }}
     url = "https://fcm.googleapis.com/v1/projects/%s/messages:send" % acct["project_id"]
     req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), method="POST",

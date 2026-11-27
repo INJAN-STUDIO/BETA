@@ -18,6 +18,7 @@ Security (this is on the public internet, so it matters):
   - The agent has NO file/terminal tools - see beta_agent.py.
 """
 
+import collections
 import hmac
 import json
 import mimetypes
@@ -65,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "5.1"
+APP_VERSION = "5.2"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -278,7 +279,7 @@ def _run_job(job, text, saved_paths, tmpdir, videos=None):
 
 PUSH_KEY = "push_subs"
 MAX_PUSH_SUBS = 5
-PUSH_AWAY_S = 5          # no chat poll for this long = you have left the app
+PUSH_AWAY_S = 3          # no chat poll for this long = you have left the app (short on purpose: a needless alert is better than a missed one)
 PRESENCE = {}    # per account: the page tells the server the moment you leave or come back (see /api/presence)
 _push_lock = threading.Lock()
 
@@ -354,6 +355,11 @@ def _ntfy_on():
 
 
 LAST_ALERT = {"t": 0.0, "ok": None, "detail": ""}      # shown in the menu so a failed alert is never a mystery
+ALERT_LOG = collections.deque(maxlen=10)               # the last few alert decisions, shown in System report ("why did / didn't I get one?")
+
+
+def _log_alert(uid, decision, detail=""):
+    ALERT_LOG.append({"t": time.time(), "uid": uid, "decision": decision, "detail": str(detail)[:160]})
 
 
 def _send_ntfy(title, body):
@@ -446,6 +452,8 @@ def _send_all(title, body, uid=None):
     uid = uid or accounts.OWNER_ID
     with userctx.as_user(uid):
         got = _send_fcm(title, body)
+        _log_alert(uid, "sent" if got else "not delivered",
+                   ("FCM accepted it for %d phone%s" % (got, "" if got == 1 else "s")) if got else ("FCM: %s" % (fcm_push.STATUS.get("detail") or "no phone registered or key missing")))
         if not got and uid == accounts.OWNER_ID and _ntfy_ready() and _ntfy_on():
             _send_ntfy(title, body)                  # only if FCM did not deliver, so nothing arrives twice
         if _vapid_ready() and _load_subs():
@@ -473,6 +481,7 @@ def _notify_if_away(job):
     print("[B.E.T.A.] alert check (%s): away=%s (left=%s, background=%s, last poll %.1fs ago)" % (
         uid, away, _presence(uid)["away"], bool(job.get("hidden")), since_poll))
     if not away:
+        _log_alert(uid, "skipped", "you looked at the chat (last poll %.1fs ago)" % since_poll)
         return
     last = next((e for e in reversed(job["events"]) if e.get("type") in ("reply", "error")), None)
     if not last:
@@ -1133,6 +1142,7 @@ def system_run():
         "fcm": {"ready": fcm_push.ready(), "tokens": len(_load_fcm()), "last": dict(fcm_push.STATUS)},
         "web_subs": len(_load_subs()) if _vapid_ready() else 0,
         "legacy": _ntfy_ready(),
+        "alert_log": list(ALERT_LOG),
         "on_model_ok": lambda m: ac.USAGE.record(m),      # a test uses a little of that model's allowance, so the meter counts it
     }
     res = system_report.run(cid, ctx, _uid(), allowed)
