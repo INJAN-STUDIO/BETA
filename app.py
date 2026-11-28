@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "5.2"
+APP_VERSION = "5.3"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1032,6 +1032,27 @@ def term_result():
 # In the locked box, localStorage / sessionStorage / document.cookie THROW an error, and alert() / confirm() do nothing.
 # AI-written pages use them all the time, and one thrown error stops the page's whole script - which is why some previews
 # looked frozen. This tiny script, added in front of the page, gives them harmless in-memory stand-ins.
+# A small pause / play button for previews that play sound or animate (videos, voice-overs, 3D scenes). It pauses every
+# <audio>/<video>, CSS animations, and freezes the page's clock (requestAnimationFrame, performance.now, Date.now), so a
+# paused animation carries on from the same spot. Added in front of the page, like the shim below.
+PREVIEW_PAUSE = (
+    "<script>(function(){var paused=false,off=0,pt=0,q=[],media=[],anims=[];"
+    "var rAF=window.requestAnimationFrame.bind(window),pn=performance.now.bind(performance),dn=Date.now.bind(Date);"
+    "performance.now=function(){return(paused?pt:pn())-off};Date.now=function(){return(paused?pt:pn())-off+dn()-pn()};"
+    "window.requestAnimationFrame=function(cb){return rAF(function(t){if(paused){q.push(cb)}else{cb(t-off)}})};"
+    "function setPaused(p){if(p===paused)return;if(p){pt=pn();paused=true;media=[];"
+    "document.querySelectorAll('audio,video').forEach(function(m){if(!m.paused&&!m.ended){media.push(m);m.pause()}});"
+    "anims=[];try{document.getAnimations().forEach(function(a){if(a.playState==='running'){anims.push(a);a.pause()}})}catch(e){}}"
+    "else{off+=pn()-pt;paused=false;media.forEach(function(m){try{m.play()}catch(e){}});anims.forEach(function(a){try{a.play()}catch(e){}});"
+    "var w=q.splice(0);w.forEach(function(cb){rAF(function(t){cb(t-off)})})}}"
+    "function add(){if(!document.querySelector('audio,video,canvas'))return;var b=document.createElement('button');"
+    "b.setAttribute('aria-label','Pause or play');b.textContent='\\u23F8';"
+    "b.style.cssText='position:fixed;top:8px;right:8px;z-index:2147483647;width:40px;height:40px;border-radius:50%;border:0;"
+    "background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:40px;padding:0;cursor:pointer;opacity:.85';"
+    "b.onclick=function(){setPaused(!paused);b.textContent=paused?'\\u25B6':'\\u23F8'};document.body.appendChild(b)}"
+    "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(add,400)});else setTimeout(add,400);"
+    "})();</script>")
+
 PREVIEW_SHIM = (
     "<script>(function(){function mk(){var m={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},"
     "setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},"
@@ -1039,7 +1060,8 @@ PREVIEW_SHIM = (
     "['localStorage','sessionStorage'].forEach(function(n){var ok=true;try{void window[n]}catch(e){ok=false}"
     "if(!ok){try{Object.defineProperty(window,n,{value:mk(),configurable:true})}catch(e){}}});"
     "try{void document.cookie}catch(e){try{Object.defineProperty(document,'cookie',{get:function(){return ''},set:function(){}})}catch(_){}}"
-    "['alert','confirm','prompt'].forEach(function(n){try{window[n]=function(){return n==='confirm'?true:null}}catch(e){}});})();</script>")
+    "['alert','confirm','prompt'].forEach(function(n){try{window[n]=function(){return n==='confirm'?true:null}}catch(e){}});})();</script>"
+    + PREVIEW_PAUSE)
 
 
 @app.route("/api/preview/<fid>")

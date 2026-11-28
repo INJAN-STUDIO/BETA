@@ -16,7 +16,7 @@ import re
 import threading
 from collections import OrderedDict
 
-from text_cleaner import clean_text_for_tts
+from text_cleaner import clean_text_for_tts, replace_tables_for_tts
 
 VOICE = os.environ.get("BETA_TTS_VOICE", "en-US-BrianNeural")
 DEFAULT_VOICE = VOICE                       # Brian, until a person picks another voice in the menu
@@ -111,6 +111,7 @@ def plan(text, sentences=False, fine=True):
     """The text as [(words to say, silence after in ms), ...]. `sentences` also cuts at every sentence end (voice-overs)."""
     text = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     text = re.sub(r"(```|~~~)[\s\S]*?(\1|$)", " ", text)          # code blocks are never read out
+    text = replace_tables_for_tts(text)                          # a table needs its neighbouring lines to be recognised
     blocks = [b for b in re.split(r"\n[ \t]*\n+", text) if b.strip()]
     pieces = []
     for bi, block in enumerate(blocks):

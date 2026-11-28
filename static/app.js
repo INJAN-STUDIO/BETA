@@ -604,6 +604,11 @@ function addMessage(role, text, animate) {
       else speak(text, lb);
     });
     bar.appendChild(lb);
+    const pz = document.createElement('button');
+    pz.className = 'listen-btn pause-btn'; pz.style.display = 'none'; pz.textContent = 'Pause';
+    pz.setAttribute('aria-label', 'Pause or resume the voice');
+    pz.addEventListener('click', () => toggleSpeechPause(pz));
+    bar.appendChild(pz);
     el.appendChild(bar);
     if (animate) {
       bar.style.display = 'none';                    // shows up once the reply has finished typing
@@ -898,7 +903,7 @@ function menuRow(id, label, value, tone) {
 //   * headings and bullet points become short sentences, so the voice pauses where a person would
 // The server runs the same rules (speech_text.py) before it makes the voice, so both ways sound the same.
 const CODE_MARK = '\u0001CODE\u0001', TABLE_MARK = '\u0001TABLE\u0001';
-function speakable(text) {
+function speakable(text, keepBreaks) {
   let t = String(text || '').replace(/\r\n?/g, '\n');
   t = t.replace(/(```|~~~)[\s\S]*?(\1|$)/g, '\n' + CODE_MARK + '\n');
   t = t.replace(/(?:^[ \t]*\|.*\|[ \t]*\n?)+/gm, '\n' + TABLE_MARK + '\n');
@@ -930,10 +935,10 @@ function speakable(text) {
        .replace(/(\d)\s*[x×]\s*(\d)/g, '$1 by $2')
        .replace(/&/g, ' and ')
        .replace(/~\s*(?=\d)/g, 'about ');
-  const out = []; let saidCode = false, saidTable = false;
+  const out = []; let saidCode = false, saidTable = false; const paraAfter = new Set();
   t.split('\n').forEach((raw) => {
     let line = raw.trim();
-    if (!line) return;
+    if (!line) { if (out.length) paraAfter.add(out.length - 1); return; }
     if (line.indexOf(CODE_MARK) >= 0 || line.indexOf(TABLE_MARK) >= 0) {
       if (line.indexOf(CODE_MARK) >= 0) saidCode = true;
       if (line.indexOf(TABLE_MARK) >= 0) saidTable = true;
@@ -945,8 +950,13 @@ function speakable(text) {
     if (!/[.!?:;,…]['"”’)\]]*$/.test(line)) line += '.';
     out.push(line);
   });
-  if (saidCode) out.push("I've put the code on screen.");
-  if (saidTable) out.push("I've put a table on screen.");
+  if (saidCode) { if (out.length) paraAfter.add(out.length - 1); out.push("I've put the code on screen."); }
+  if (saidTable) { if (out.length) paraAfter.add(out.length - 1); out.push("I've put a table on screen."); }
+  if (keepBreaks) {                          // keep line / paragraph breaks so the voice can pause there
+    let r = '';
+    out.forEach((l, i) => { r += l; if (i < out.length - 1) r += paraAfter.has(i) ? '\n\n' : '\n'; });
+    return r.replace(/[ \t]+([.,!?;:])/g, '$1').replace(/([.!?])([ \t]*\.)+/g, '$1').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  }
   return out.join(' ')
     .replace(/\s+([.,!?;:])/g, '$1')
     .replace(/([.!?])(\s*\.)+/g, '$1')
@@ -957,11 +967,11 @@ const cleanForSpeech = speakable;                         // (older name, still 
 // Cut the reply into pieces of whole sentences (about 450 characters each), so a long reply is read to the end and a
 // piece never stops mid-sentence. The next piece is fetched while the current one plays, so there is no gap.
 function speechChunks(text, max = 450) {
-  const clean = cleanForSpeech(text);
+  const clean = speakable(text, true);
   if (!clean) return [];
-  const sentences = clean.match(/.+?[.!?…]+(?=\s|$)["')\]]*\s*|.+$/g) || [clean];
+  const sentences = clean.match(/.+?[.!?…]+(?=\s|$)["')\]]*\s*|.+(?:\n+|$)/g) || [clean];
   const out = []; let cur = '';
-  const push = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
+  const push = () => { if (cur.trim()) out.push(cur.replace(/^\s+/, '').replace(/[ \t]+$/, '')); cur = ''; };      // a trailing line break stays: it is the pause before the next piece
   for (let s of sentences) {
     while (s.length > max) {                              // one very long sentence: cut at a comma or space
       let cut = s.lastIndexOf(', ', max);
@@ -988,7 +998,7 @@ const ttsAudio = new Audio();
 // silence while the button still said "playing".
 const SILENT_WAV = 'data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 let ttsToken = 0, ttsAbort = null, ttsUrl = null, ttsBtn = null, audioPrimed = false;
-let ttsPrimeTries = 0, ttsIntentionalPause = false, ttsResumeTries = 0;
+let ttsPrimeTries = 0, ttsIntentionalPause = false, ttsResumeTries = 0, ttsPaused = false;
 
 // Browsers only allow sound after you've touched the page. The first tap "unlocks" the audio element
 // (with a silent clip), so a reply can be read aloud later without another tap.
@@ -1021,10 +1031,19 @@ function setListenState(btn, state) {
   const icon = state === 'loading' ? 'loader' : state === 'playing' ? 'stop' : 'speaker';
   const label = state === 'loading' ? 'Loading…' : state === 'playing' ? 'Stop' : 'Listen';
   btn.innerHTML = iconSvg(icon) + label;
+  const pb = btn.parentNode && btn.parentNode.querySelector('.pause-btn');       // Pause / Resume sits next to Listen / Stop
+  if (pb) { pb.style.display = state === 'playing' ? '' : 'none'; pb.textContent = ttsPaused ? 'Resume' : 'Pause'; }
+}
+function toggleSpeechPause(btn) {
+  if (!ttsBtn || !ttsBtn.classList.contains('playing')) return;
+  if (!ttsPaused) { ttsPaused = true; ttsIntentionalPause = true; try { ttsAudio.pause(); } catch (e) { /* ignore */ } }
+  else { ttsPaused = false; ttsAudio.play().catch(() => { /* the next tap tries again */ }); }
+  btn.textContent = ttsPaused ? 'Resume' : 'Pause';
 }
 
 function stopSpeaking() {
   ttsToken++;
+  ttsPaused = false;
   if (ttsAbort) { try { ttsAbort.abort(); } catch (e) { /* already done */ } ttsAbort = null; }
   if (!ttsAudio.paused) ttsIntentionalPause = true;
   try { ttsAudio.pause(); } catch (e) { /* nothing playing */ }
@@ -1071,6 +1090,10 @@ async function speak(text, btn) {
       started = true;
       if (mine === ttsToken) setListenState(btn, 'playing');
       await ended;
+      if (mine !== ttsToken) return;
+      const tail = ((chunks[i].match(/\n+$/) || [''])[0]).length;            // paragraph / line break at the end of this piece
+      if (tail && i + 1 < chunks.length) await sleep(tail > 1 ? 650 : 380);
+      while (ttsPaused && mine === ttsToken) await sleep(150);                // paused by the person: wait here
       if (mine !== ttsToken) return;
     }
     if (mine === ttsToken) { setListenState(btn, 'idle'); ttsBtn = null; }

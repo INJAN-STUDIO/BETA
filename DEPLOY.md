@@ -1,3 +1,10 @@
+# B.E.T.A. 5.3 (server + web only, no new APK)
+
+- Read-aloud and voice-overs now pause naturally at colons, semicolons, long dashes, line breaks and paragraphs.
+- Pause / Resume button next to Listen on every reply, and an automatic pause button inside previews that play sound or animate.
+- B.E.T.A. can make real voice-overs (Edge voices) for videos/previews, and 3D previews can load Three.js r128 from cdnjs.
+Version number to look for: 5.3.
+
 # B.E.T.A. 5.2 - deploy guide
 
 NEW in 5.2:
