@@ -1,3 +1,14 @@
+# B.E.T.A. 5.4 (server + web only, no new APK)
+
+- **Log out everywhere** (menu, above Lock B.E.T.A.): logs every device out and keeps the account locked until the password is typed again. Lock B.E.T.A. still only logs out this phone.
+- **Own key screen:** Save is now the big bottom button, Close moved up; Paste works in the Android app. New-style `AQ.` keys accepted.
+- **Invite codes:** a Share button next to Copy (share sheet / WhatsApp).
+- **Groq:** retired models (llama-3.3-70b, llama-3.1-8b, qwen3.6 ...) are dropped even if GROQ_MODELS on Render still lists them; the chain is gpt-oss-120b then gpt-oss-20b. If you set GROQ_MODELS / GROQ_EXTRA_MODELS on Render, update or delete them.
+- **Notifications** now work for friend accounts too (the on/off item is in their menu; each account keeps its own phones).
+- **Files:** attach PDF, Word .docx, .txt and .md (PDF text is read on the server; scanned PDFs go to Gemini). B.E.T.A. can also create .pdf files. Needs `pypdf` (added to requirements.txt).
+- **Menu:** the "Models in order" line is gone. **System report** no longer starts by itself; Quick check and Full check can be started at any time.
+Version number to look for: 5.4.
+
 # B.E.T.A. 5.3 (server + web only, no new APK)
 
 - Read-aloud and voice-overs now pause naturally at colons, semicolons, long dashes, line breaks and paragraphs.

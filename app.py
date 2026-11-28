@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "5.3"
+APP_VERSION = "5.4"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -117,6 +117,9 @@ def _session_uid():
     user = accounts.get_user(uid) if isinstance(uid, str) else None
     if not user or user.get("paused"):
         return None
+    # "Log out everywhere" was pressed after this cookie was made: it no longer counts (only a new password login does)
+    if float(data.get("t") or 0) <= float(user.get("valid_after") or 0):
+        return None
     return uid
 
 
@@ -129,7 +132,7 @@ def _uid():
 
 
 def _set_session(resp, uid):
-    resp.set_cookie(SESSION_COOKIE, _serializer().dumps({"u": uid}), max_age=SESSION_DAYS * 86400,
+    resp.set_cookie(SESSION_COOKIE, _serializer().dumps({"u": uid, "t": time.time()}), max_age=SESSION_DAYS * 86400,
                     httponly=True, secure=request.is_secure, samesite="Lax", path="/")
     return resp
 
@@ -422,6 +425,18 @@ def _load_fcm():
     return [t for t in toks if isinstance(t, str) and t] if isinstance(toks, list) else []
 
 
+def _forget_fcm_token_elsewhere(tok, keep_uid):
+    """Take this phone off every other account's list, so one account's replies are never alerted on another person's phone."""
+    uids = [accounts.OWNER_ID] + [u["id"] for u in accounts.list_friends()]
+    for u in uids:
+        if u == keep_uid:
+            continue
+        st = accounts.store_for(u)
+        toks = st.get(FCM_KEY, None)
+        if isinstance(toks, list) and tok in toks:
+            st.set(FCM_KEY, [t for t in toks if t != tok])
+
+
 def _send_fcm(title, body):
     """Send to every registered phone. Returns how many arrived. Forgets phones whose token has expired. Never raises."""
     toks = _load_fcm()
@@ -526,10 +541,11 @@ def _save_attachments(files):
                 if not mime:
                     raise ValueError("'%s' doesn't look like a real image." % name[:60])
                 ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp"}[mime]
-            elif ext in TEXT_EXTENSIONS or ext == ".docx":
-                pass
+            elif ext in TEXT_EXTENSIONS or ext in (".docx", ".pdf"):
+                if ext == ".pdf" and not raw.lstrip().startswith(b"%PDF"):
+                    raise ValueError("'%s' doesn't look like a real PDF." % name[:60])
             else:
-                raise ValueError("'%s' isn't a supported type (images, text/code files and .docx work)." % name[:60])
+                raise ValueError("'%s' isn't a supported type (images, PDF, Word .docx, .txt, .md and code files work)." % name[:60])
             path = os.path.join(tmpdir, uuid.uuid4().hex[:10] + ext)   # never trust the client's filename
             with open(path, "wb") as out:
                 out.write(raw)
@@ -574,7 +590,7 @@ def _security_headers(resp):
 
 
 PUBLIC_API = {"/api/health", "/api/login", "/api/me", "/api/join"}
-OWNER_ONLY_PREFIXES = ("/api/term/", "/api/k10/", "/api/admin/", "/api/notify/ntfy", "/api/push/", "/api/fcm/")   # tied to the owner's phone, desktop and settings
+OWNER_ONLY_PREFIXES = ("/api/term/", "/api/k10/", "/api/admin/", "/api/notify/ntfy")   # tied to the owner's phone, desktop and settings (notifications themselves are for every account)
 TOKEN_API = {"/api/term/next", "/api/term/result"}      # the Termux script: checked against TERM_TOKEN inside each route
 
 
@@ -685,6 +701,17 @@ def join():
 
 @app.route("/api/logout", methods=["POST"])
 def logout():
+    resp = jsonify(ok=True)
+    resp.delete_cookie(SESSION_COOKIE, path="/")
+    return resp
+
+
+@app.route("/api/logout-all", methods=["POST"])
+def logout_all():
+    """Log out on every device at once. The account stays locked everywhere until the password is typed again."""
+    uid = _session_uid()
+    if uid:
+        accounts.lock_everywhere(uid)
     resp = jsonify(ok=True)
     resp.delete_cookie(SESSION_COOKIE, path="/")
     return resp
@@ -818,6 +845,7 @@ def fcm_register():
     if not (20 <= len(tok) <= 400) or any(c.isspace() for c in tok):
         return jsonify(error="That notification token doesn't look right."), 400
     with _push_lock:
+        _forget_fcm_token_elsewhere(tok, _uid())          # a phone belongs to one account at a time (a shared phone follows the last login)
         toks = [t for t in _load_fcm() if t != tok]
         toks.append(tok)
         storage.get_store().set(FCM_KEY, toks[-MAX_FCM_TOKENS:])
@@ -848,7 +876,7 @@ def notify_info():
         last = {"ago": int(time.time() - LAST_ALERT["t"]), "ok": LAST_ALERT["ok"], "detail": LAST_ALERT["detail"]}
     owner = _uid() == accounts.OWNER_ID
     return jsonify(ntfy=_ntfy_ready() and owner, ntfy_on=owner and _ntfy_ready() and _ntfy_on(), webpush=_vapid_ready(),
-                   fcm=fcm_push.ready(), fcm_phones=len(_load_fcm()) if owner else 0, last=last if owner else None)
+                   fcm=fcm_push.ready(), fcm_phones=len(_load_fcm()), last=last if owner else None)
 
 
 @app.route("/api/presence", methods=["POST"])

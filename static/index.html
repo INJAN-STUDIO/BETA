@@ -95,7 +95,7 @@
         <button id="send-btn" class="send-btn" aria-label="Send" data-icon="send"></button>
       </div>
     </div>
-    <input id="file-input" type="file" accept="image/*,video/*,.mp4,.mov,.webm,.3gp,.mkv,.txt,.md,.py,.js,.json,.csv,.html,.css,.xml,.yaml,.yml,.sh,.log,.docx" multiple hidden>
+    <input id="file-input" type="file" accept="image/*,video/*,.mp4,.mov,.webm,.3gp,.mkv,.txt,.md,.py,.js,.json,.csv,.html,.css,.xml,.yaml,.yml,.sh,.log,.docx,.pdf,application/pdf" multiple hidden>
     <input id="cam-photo" type="file" accept="image/*" capture="environment" hidden>
     <input id="cam-video" type="file" accept="video/*" capture="environment" hidden>
   </footer>
@@ -144,8 +144,8 @@
     <button class="sheet-item hidden" id="m-export"><span data-icon="download"></span><span class="mi">Export my data</span></button>
     <button class="sheet-item" id="m-clear"><span data-icon="trash"></span><span class="mi">Clear this conversation</span></button>
     <button class="sheet-item hidden" id="m-delete"><span data-icon="trash"></span><span class="mi">Delete my account</span></button>
+    <button class="sheet-item" id="m-logoutall"><span data-icon="logout"></span><span class="mi">Log out everywhere</span></button>
     <button class="sheet-item" id="m-logout"><span data-icon="lock"></span><span class="mi">Lock B.E.T.A.</span></button>
-    <div class="sheet-models" id="m-models"></div>
     <div class="sheet-version" id="m-version"></div>
     </div>
     <button class="sheet-close" id="menu-close">Close</button>
@@ -266,7 +266,7 @@
   <div class="sheet tall">
     <div class="sheet-title">Use my own free key</div>
     <div id="ownkey-body" class="sheet-scroll"></div>
-    <button class="sheet-close" id="ownkey-close">Close</button>
+    <div id="ownkey-foot"></div>
   </div>
 </div>
 

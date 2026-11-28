@@ -439,7 +439,8 @@ html.kb .screen-sub { margin-bottom: 12px; }
 
 .sheet-version { margin: 10px 4px 0; text-align: center; font-size: calc(11.5px * var(--ts, 1)); color: var(--dim); opacity: 0.85; }
 
-.sheet-models { margin: 10px 4px 0; text-align: center; font-size: calc(11.5px * var(--ts, 1)); color: var(--dim); line-height: 1.45; }
+.ownkey-save { background: var(--accent, #5b8cff); color: #fff; font-weight: 600; }
+.ownkey-closebtn { display: block; margin: 22px auto 6px; background: none; border: 0; color: var(--dim); font-size: calc(13px * var(--ts, 1)); padding: 8px 18px; }
 
 /* ====================================================================
  * Accounts (join, first-login interview, friends screen, own key).

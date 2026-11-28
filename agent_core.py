@@ -54,8 +54,13 @@ def _model_list(env_name, default):
 # one. They are tried in this order, and a model that has hit its limit is skipped until it recovers. All are text/tools
 # only (no images). Change the order or the list with GROQ_MODELS (comma separated) - no code edit needed, which matters
 # because Groq retires and adds models. GROQ_EXTRA_MODELS are offered only in the menu's Model picker.
-GROQ_MODELS = _model_list("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b,llama-3.3-70b-versatile,llama-3.1-8b-instant") or ["openai/gpt-oss-120b"]
-GROQ_EXTRA_MODELS = [m for m in _model_list("GROQ_EXTRA_MODELS", "qwen/qwen3.6-27b") if m not in GROQ_MODELS]
+# Models Groq has shut down for free accounts (its deprecations page, Nov 2026). They are dropped even if an old GROQ_MODELS /
+# GROQ_EXTRA_MODELS value on the server still lists them, so a retired model can never be tried. qwen3.6 became qwen3.8.
+GROQ_RETIRED = {"llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen/qwen3-32b", "meta-llama/llama-4-scout-17b-16e-instruct",
+                "meta-llama/llama-4-maverick-17b-128e-instruct", "moonshotai/kimi-k2-instruct", "moonshotai/kimi-k2-instruct-0905",
+                "groq/compound", "groq/compound-mini", "gemma2-9b-it", "qwen/qwen3.6-27b"}
+GROQ_MODELS = [m for m in _model_list("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b") if m not in GROQ_RETIRED] or ["openai/gpt-oss-120b"]
+GROQ_EXTRA_MODELS = [m for m in _model_list("GROQ_EXTRA_MODELS", "qwen/qwen3.8-27b") if m not in GROQ_MODELS and m not in GROQ_RETIRED]
 GROQ_MODEL = GROQ_MODELS[0]   # the first choice (kept under its old name for the rest of the code)
 
 # How much of an attached or pasted TEXT file the model reads. (It used to be a flat 10,000 characters, so a big paste was
@@ -855,6 +860,24 @@ class Agent:
         )
 
     @staticmethod
+    def _extract_pdf_text(path):
+        """The text inside a PDF ('' if it is a scan with no text layer, or the reader isn't installed). Pages are marked."""
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(os.path.expanduser(path))
+            out = []
+            for i, page in enumerate(reader.pages[:60], 1):
+                t = (page.extract_text() or "").strip()
+                if t:
+                    out.append("[Page %d]\n%s" % (i, t))
+            text = "\n\n".join(out)
+            if len(reader.pages) > 60:
+                text += "\n\n[Only the first 60 of %d pages were read.]" % len(reader.pages)
+            return text if len(text.strip()) >= 40 else ""
+        except Exception:
+            return ""
+
+    @staticmethod
     def _encode_image(image_path):
         mime_type, _ = mimetypes.guess_type(image_path)
         mime_type = mime_type or "image/png"
@@ -922,6 +945,8 @@ class Agent:
         mime_type, _ = mimetypes.guess_type(path)
         if mime_type == self.DOCX_MIME or self._is_text_attachment(path):
             return False
+        if mime_type == "application/pdf" and self._extract_pdf_text(path):
+            return False                  # a PDF with a text layer is read as text, so any model can do it
         return True
 
     def _send_locked(self, user_text, image_paths=None, on_tool_result=None):
@@ -959,6 +984,12 @@ class Agent:
                     content[0]["text"] += (
                         f"\n\n--- Attached file: {filename} ---\n"
                         f"{doc_text}\n--- End of {filename} ---"
+                    )
+                elif mime_type == "application/pdf" and self._extract_pdf_text(path):
+                    pdf_text = clip_attachment_text(self._extract_pdf_text(path), self._attach_limit())
+                    content[0]["text"] += (
+                        f"\n\n--- Attached file: {filename} ---\n"
+                        f"{pdf_text}\n--- End of {filename} ---"
                     )
                 elif self._is_text_attachment(path):
                     # A text file isn't something to "look at" - read its

@@ -5,7 +5,7 @@ When B.E.T.A. writes a file (a script, notes, a .docx ...) it is kept here, in m
 download card. Like generated pictures, only the most recent ones are kept and everything is forgotten when
 Render restarts, so download a file soon after it appears.
 
-Safety: only the file NAME is used (never a folder path), only plain-text-like types and .docx are allowed, there is a
+Safety: only the file NAME is used (never a folder path), only plain-text-like types, .docx and .pdf are allowed, there is a
 size limit, and the download route always sends the file as an attachment, never as a page.
 """
 
@@ -25,6 +25,7 @@ TEXT_TYPES = {
 }
 DOCX = ".docx"
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+PDF = ".pdf"
 
 _store = OrderedDict()
 _lock = threading.Lock()
@@ -76,10 +77,13 @@ def create(path, content, max_bytes=None):
     ext = os.path.splitext(name)[1].lower()
     if ext == DOCX:
         data, mime = _build_docx(content), DOCX_MIME
+    elif ext == PDF:
+        import pdf_writer
+        data, mime = pdf_writer.build_pdf(content), "application/pdf"
     elif ext in TEXT_TYPES:
         data, mime = str(content or "").encode("utf-8"), "application/octet-stream"
     else:
-        raise FileError("That file type isn't supported here (text, code and .docx files only).")
+        raise FileError("That file type isn't supported here (text, code, .docx and .pdf files only).")
     if not data:
         raise FileError("The file would be empty.")
     limit = min(max_bytes or MAX_BYTES, MAX_BYTES)

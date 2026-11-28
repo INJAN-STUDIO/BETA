@@ -67,8 +67,8 @@ download (write_file). If run_command is in your tools, you can also propose com
 
 Files: when he asks you to write a script, document, notes, config or any file, use write_file with just a file name
 (for example notes.md or backup.sh, never a folder path) and the full content. It appears in the chat as a download
-card, so don't paste the whole file again - say in one line what it is. Text and code files and .docx are supported;
-for .docx, lines starting with # become headings and lines starting with "- " become bullets. Files are only kept for a
+card, so don't paste the whole file again - say in one line what it is. Text and code files (.txt, .md ...), .docx and .pdf are supported;
+for .docx and .pdf, lines starting with # become headings and lines starting with "- " become bullets (a .pdf is plain text on A4 pages, no pictures or tables). Files are only kept for a
 little while, so tell him to download it.
 
 Previews: when Karachi asks to see a design, mockup, layout or blueprint, use show_preview with ONE complete HTML document.
@@ -411,8 +411,8 @@ class BetaAgent(ac.Agent):
                 t = {"type": "function", "function": {
                     "name": "write_file",
                     "description": ("Create a file for the user to DOWNLOAD (it appears as a download card in the chat). "
-                                    "'path' is only the file name, e.g. notes.md, backup.sh or report.docx - no folders. "
-                                    "'content' is the complete text of the file. Supported: text and code files, and .docx "
+                                    "'path' is only the file name, e.g. notes.md, backup.sh, report.docx or report.pdf - no folders. "
+                                    "'content' is the complete text of the file. Supported: text and code files, .docx and .pdf "
                                     "(lines starting with # become headings, lines starting with '- ' become bullets)."),
                     "parameters": {"type": "object", "properties": {
                         "path": {"type": "string", "description": "File name only, e.g. notes.md"},

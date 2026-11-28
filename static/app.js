@@ -114,6 +114,7 @@ const ICONS = {
   logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
   users: '<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>',
@@ -851,14 +852,6 @@ function updateUsage(s) {
   if (!s.models || !s.models.length) {
     if (!s.allowance) return;
     s = Object.assign({}, s, { models: [{ model: '', limit: null, used: 0 }] });
-  }
-  // The model order, spelled out in the menu - including whether the Groq backup is switched on.
-  if (s.groq !== undefined) {
-    const short = shortModel;
-    const gem = s.models.filter((m) => m.provider !== 'groq').map((m) => short(m.model));
-    const groqList = (s.groq_models && s.groq_models.length ? s.groq_models : [s.groq_model || 'groq']).map(short);
-    $('m-models').textContent = 'Models in order: ' + gem.join(' → ') + ' → ' +
-      (s.groq ? 'Groq (' + groqList.join(' → ') + ') ready' : 'Groq: not switched on (no GROQ_API_KEY on the server)');
   }
   const e = s.models.find((m) => m.model === s.active) || s.models[0];
   const name = shortModel(e.model);
@@ -2016,10 +2009,10 @@ function srSummary(banner, counts, total, done, finished) {
   banner.textContent = (c.fail ? 'Problems found - ' : (c.warn || c.slow) ? 'Mostly working - ' : 'All good - ') + parts.join(' · ');
 }
 async function runSystemReport(full) {
-  if (srRunning) { toast('Still checking - one moment…'); return; }
-  srRunning = true; const token = ++srRun;
+  srRunning = true; const token = ++srRun;           // starting a check while another is running simply replaces it
   const quick = $('traffic-refresh'), fullBtn = $('traffic-full'), body = $('traffic-body'), note = $('traffic-note');
-  [quick, fullBtn].forEach((b) => { b.disabled = true; });
+  [quick, fullBtn].forEach((b) => { b.disabled = false; b.classList.remove('busy'); });
+  quick.textContent = 'Quick check'; fullBtn.textContent = 'Full check';
   const pressed = full ? fullBtn : quick; pressed.classList.add('busy'); pressed.textContent = 'Checking…';
   body.textContent = ''; note.textContent = '';
   const banner = $('traffic-banner'); banner.className = 'sr-banner running'; banner.textContent = 'Getting ready…';
@@ -2068,7 +2061,14 @@ function closeTraffic() {
   if (srRunning) { srRunning = false; const q = $('traffic-refresh'), f = $('traffic-full'); [q, f].forEach((b) => { b.disabled = false; b.classList.remove('busy'); }); q.textContent = 'Quick check'; f.textContent = 'Full check'; }
   hide('traffic');
 }
-$('m-traffic').addEventListener('click', () => { hide('menu'); show('traffic'); runSystemReport(false); });
+$('m-traffic').addEventListener('click', () => {            // opening the report starts nothing: choose Quick or Full
+  hide('menu'); show('traffic');
+  if (!srRunning && !$('traffic-body').children.length) {
+    $('traffic-banner').className = 'sr-banner hidden';
+    const d = srMk('div', 'empty', 'Nothing is running. Tap Quick check for a fast look, or Full check to test everything (search and image generation too).');
+    $('traffic-body').appendChild(d); $('traffic-note').textContent = '';
+  }
+});
 $('traffic-refresh').addEventListener('click', () => runSystemReport(false));
 $('traffic-full').addEventListener('click', () => runSystemReport(true));
 $('traffic-close').addEventListener('click', closeTraffic);
@@ -2497,7 +2497,6 @@ async function startFcm() {
   await nativePush.register();
 }
 async function refreshNotifyMenu() {
-  if (ME && !ME.owner) { $('m-notify').classList.add('hidden'); return; }          // friends have no notification keys
   const row = (v) => menuRow('m-notify-text', 'Notify me when a reply is ready', v, v === 'on' ? 'good' : '');
   if (NATIVE) {
     $('m-notify').classList.remove('hidden');
@@ -2597,6 +2596,13 @@ $('m-clear').addEventListener('click', async () => {
   catch (e) { toast(e.message, true); }
 });
 
+$('m-logoutall').addEventListener('click', async () => {
+  const ok = await askConfirm('Log out everywhere?',
+    'This phone and every other device will be logged out, and your account stays locked until your password is typed again. Use it after logging in on someone else\'s phone.', 'Log out everywhere');
+  if (!ok) return;
+  try { await api('/api/logout-all', { method: 'POST' }); } catch (e) { /* ignore */ }
+  location.reload();
+});
 $('m-logout').addEventListener('click', async () => {
   try { await api('/api/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
   location.reload();
@@ -2783,7 +2789,7 @@ function applyAccount(user) {
   $('m-friends').classList.toggle('hidden', friend);
   ['m-key', 'm-export', 'm-delete'].forEach((id) => $(id).classList.toggle('hidden', !friend));
   if (ME.own_key) menuRow('m-key-text', 'My own key', 'on', 'good'); else menuRow('m-key-text', 'Use my own free key');
-  if (friend) { $('m-termux').classList.add('hidden'); $('m-k10').classList.add('hidden'); $('m-notify').classList.add('hidden'); }   // tied to the owner's phone, desktop and server keys
+  if (friend) { $('m-termux').classList.add('hidden'); $('m-k10').classList.add('hidden'); }   // tied to the owner's phone and desktop (notifications are for everyone)
   loadVoice();                                            // this account's saved read-aloud voice
 }
 
@@ -2894,6 +2900,17 @@ function codeRow(code) {
     setTimeout(() => { b.innerHTML = iconSvg('copy'); }, 2000);
   });
   row.appendChild(b);
+  const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'icon-btn'; sh.setAttribute('aria-label', 'Share invite code'); sh.title = 'Share invite code';
+  sh.innerHTML = iconSvg('share');
+  sh.addEventListener('click', async () => {             // the phone's share sheet (WhatsApp, Telegram, SMS...); WhatsApp link if there is none
+    const text = 'Join me on B.E.T.A., my AI assistant. Open ' + location.origin + ' and use this invite code: ' + code + ' (it works once and expires in 14 days).';
+    if (navigator.share) {
+      try { await navigator.share({ title: 'B.E.T.A. invite', text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  });
+  row.appendChild(sh);
   return row;
 }
 async function renderAdmin(fresh) {
@@ -2939,7 +2956,7 @@ $('admin-close').addEventListener('click', () => hide('admin'));
 // ---- a friend's own free key: get it, paste it, check it ----
 const KEYS = { err: '', busy: false, val: '' };
 function renderOwnKey() {
-  const body = $('ownkey-body'); body.textContent = '';
+  const body = $('ownkey-body'); body.textContent = ''; $('ownkey-foot').textContent = '';
   if (ME && ME.own_key) {
     const card = document.createElement('div'); card.className = 'admin-card';
     const h = document.createElement('h4'); h.textContent = 'Connected'; card.appendChild(h);
@@ -2950,6 +2967,8 @@ function renderOwnKey() {
       try { const r = await api('/api/key/remove', { method: 'POST', body: {} }); applyAccount(r.user); refreshUsage(); renderOwnKey(); toast('Key removed'); } catch (e) { toast(e.message, true); }
     }));
     card.appendChild(row); body.appendChild(card);
+    const done = document.createElement('button'); done.type = 'button'; done.className = 'sheet-close'; done.textContent = 'Close';
+    done.addEventListener('click', () => hide('ownkey')); $('ownkey-foot').appendChild(done);
     return;
   }
   const steps = document.createElement('div'); steps.className = 'admin-card key-steps';
@@ -2963,12 +2982,20 @@ function renderOwnKey() {
   const input = document.createElement('input'); input.className = 'field'; input.id = 'key-input'; input.placeholder = 'AIza… or AQ.…'; input.autocomplete = 'off'; input.spellcheck = false; input.value = KEYS.val;
   const paste = document.createElement('button'); paste.type = 'button'; paste.className = 'icon-btn'; paste.setAttribute('aria-label', 'Paste from clipboard'); paste.title = 'Paste from clipboard'; paste.innerHTML = iconSvg('clipboard');
   paste.addEventListener('click', async () => {
-    try { input.value = ((await navigator.clipboard.readText()) || '').trim(); KEYS.val = input.value; KEYS.err = ''; renderOwnKey(); }
-    catch (e) { toast('Tap the small Paste bubble your browser shows, or long-press the box and choose Paste.', true); }
+    try {
+      const nativeClip = nativePlugin('Clipboard');                    // the Android app reads the phone's clipboard directly
+      let v = '';
+      if (nativeClip) { const r = await nativeClip.read(); v = (r && r.value) || ''; }
+      else if (navigator.clipboard && navigator.clipboard.readText) v = (await navigator.clipboard.readText()) || '';
+      else throw new Error('no clipboard');
+      v = String(v).trim();
+      if (!v || /^data:/.test(v)) { toast(v ? 'That is a picture, not a key' : 'The clipboard is empty', true); return; }
+      input.value = v; KEYS.val = v; KEYS.err = ''; renderOwnKey();
+    } catch (e) { toast('Could not read the clipboard. Long-press the box and choose Paste.', true); input.focus(); }
   });
   line.appendChild(input); line.appendChild(paste); body.appendChild(line);
   const err = document.createElement('div'); err.className = 'error-line'; err.textContent = KEYS.err; body.appendChild(err);
-  const check = document.createElement('button'); check.type = 'button'; check.className = 'btn-primary'; check.disabled = KEYS.busy;
+  const check = document.createElement('button'); check.type = 'button'; check.className = 'sheet-close ownkey-save'; check.disabled = KEYS.busy;
   check.textContent = KEYS.busy ? 'Checking with Google…' : 'Check and save key';
   check.addEventListener('click', async () => {
     KEYS.val = input.value.trim(); KEYS.err = '';
@@ -2979,11 +3006,13 @@ function renderOwnKey() {
       KEYS.val = ''; KEYS.busy = false; applyAccount(r.user); refreshUsage(); renderOwnKey(); toast('Key works. Your daily limit is lifted.');
     } catch (e) { KEYS.busy = false; KEYS.err = e.message; KEYS.val = ''; renderOwnKey(); }   // the wrong key is cleared, with the reason
   });
-  body.appendChild(check);
+  const close = document.createElement('button'); close.type = 'button'; close.className = 'btn-quiet ownkey-closebtn'; close.textContent = 'Close';
+  close.addEventListener('click', () => hide('ownkey'));
+  body.appendChild(close);                       // Close sits up here, away from the thumb; Save has the big bottom button
+  $('ownkey-foot').appendChild(check);
 }
 async function refreshUsage() { try { updateUsage((await api('/api/state')).usage); } catch (e) { /* ignore */ } }
 $('m-key').addEventListener('click', () => { hide('menu'); renderOwnKey(); show('ownkey'); });
-$('ownkey-close').addEventListener('click', () => hide('ownkey'));
 
 // ---- export / delete ----
 $('m-export').addEventListener('click', () => { hide('menu'); location.href = '/api/export'; });

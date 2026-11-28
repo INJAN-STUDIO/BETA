@@ -32,7 +32,7 @@ USERS_KEY, INVITES_KEY, OWNER_KEY = "acct:users", "acct:invites", "acct:owner"
 DEFAULT_THEME = "icon-dark"                      # the logo colours: every new account starts here
 INVITE_DAYS = 14
 PBKDF_ROUNDS = 150_000
-PER_ACCOUNT_KEYS = ("memory", "model_pref", "usage", "push_subs", "notify_prefs", "brain", "voice_pref")
+PER_ACCOUNT_KEYS = ("memory", "model_pref", "usage", "push_subs", "fcm_tokens", "notify_prefs", "brain", "voice_pref")
 LIKES = ["Football", "Music", "Coding", "Gaming", "School", "Business", "Movies", "Anime", "Faith"]
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 # Google AI Studio keys come in two shapes: the older "AIza..." (39 characters) and the newer "AQ.Ab..." (about 53).
@@ -190,8 +190,23 @@ def get_user(uid):
     if uid == OWNER_ID:
         prefs = _owner_prefs()
         return {"id": OWNER_ID, "name": OWNER_NAME, "role": "owner", "theme": prefs.get("theme"), "interview_done": True,
-                "paused": False, "own_key": None, "limit": None, "profile": {}}
+                "paused": False, "own_key": None, "limit": None, "profile": {},
+                "valid_after": float(prefs.get("valid_after") or 0)}
     return _users().get(uid)
+
+
+def lock_everywhere(uid):
+    """'Log out everywhere': every login cookie made before this moment stops working, on every device, until the
+    password is typed again (which gives that device a fresh cookie)."""
+    now = time.time()
+    with _lock:
+        if uid == OWNER_ID:
+            prefs = _owner_prefs()
+            prefs["valid_after"] = now
+            _base().set(OWNER_KEY, prefs)
+        elif uid in _users():
+            _users()[uid]["valid_after"] = now
+            _save_users()
 
 
 def _today():
