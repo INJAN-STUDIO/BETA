@@ -26,6 +26,7 @@ import file_store
 import image_search
 import k10_bridge
 import storage
+import tts_edge
 import term_bridge
 import userctx
 import threading
@@ -38,6 +39,7 @@ CLOUD_TOOLS = {
     "web_search",
     "current_time",         # the exact date and time (see BetaAgent._current_time)
     "watch_attached_video",   # Gemini watches a video Karachi attached from his phone (see video_store.py)
+    "make_voiceover",      # Edge-TTS narration for a preview/video (see BetaAgent._make_voiceover)
     "show_preview",        # HTML/SVG mockups shown in a sandboxed frame in the chat (see BetaAgent._show_preview)
     "write_file",          # in B.E.T.A. this CREATES A DOWNLOADABLE FILE (see BetaAgent._write_file) - it never touches the server's disk
     "search_images",
@@ -79,6 +81,12 @@ from the internet). Keep 3D simple so it runs on a weak phone, and put start but
 successfully (show a short message if THREE is undefined). Make it look good on a phone
 screen (about 360px wide), then say in one line what it shows and what he can tap, and ask what to change. He can talk the
 blueprint over with ALPHA afterwards.
+
+Voice-overs: when he wants a video, short or animation WITH a voice / narration, you CAN make a real voice. Call make_voiceover
+FIRST with the exact script (and a voice that suits it, e.g. Brian or Guy for a calm male narrator; he may name a voice). It
+returns timings per sentence and a ready token. Then build the preview using that token as the audio source exactly as the
+result says, start the audio inside the Play button's click handler, and time the captions to the sentence times. Never say you
+cannot make voice-overs and never use the phone's speechSynthesis for this.
 
 Videos: when his message says a video is attached, use watch_attached_video to look at it (Gemini watches it, sound
 included) and answer from what comes back - you cannot see it any other way. Never pretend to have watched a video you
@@ -466,6 +474,17 @@ class BetaAgent(ac.Agent):
                 "explanation": {"type": "string", "description": "One line on what the preview shows"}},
                 "required": ["title", "html"]}}})
         tools.append({"type": "function", "function": {
+            "name": "make_voiceover",
+            "description": ("Make a REAL narrated voice-over (the same natural Edge voices that read replies aloud) for a preview, video or "
+                            "animation. Give the exact script. It returns the length of each sentence and a token to use as the audio "
+                            "src inside the HTML you pass to show_preview (the server swaps the token for the audio). Call this BEFORE "
+                            "show_preview, at most about 2,000 characters of script."),
+            "parameters": {"type": "object", "properties": {
+                "script": {"type": "string", "description": "The exact words to be spoken"},
+                "voice": {"type": "string", "description": "Optional voice name such as Brian, Guy, Andrew, Ryan, Abeo, Aria, Jenny, Ezinne. Default is the usual B.E.T.A. voice."},
+                "explanation": {"type": "string", "description": "One line on what it is for"}},
+                "required": ["script"]}}})
+        tools.append({"type": "function", "function": {
             "name": "k10_send",
             "description": ("Draft a K-10 message to ALPHA (the user's desktop assistant). NOTHING is sent until the user reads the exact "
                             "message on a card and taps Accept. Use it when he asks you to pass something to ALPHA, or when you have "
@@ -482,13 +501,15 @@ class BetaAgent(ac.Agent):
         return tools
 
     def _extra_tools(self):
-        return {"show_preview": self._show_preview, "k10_send": self._k10_send,
+        return {"show_preview": self._show_preview, "make_voiceover": self._make_voiceover, "k10_send": self._k10_send,
                 "watch_attached_video": self._watch_attached_video, "current_time": self._current_time}
 
     @staticmethod
     def _describe_tool_call(func_name, args):
         if func_name == "show_preview":
             return "Preparing a preview — %s" % args.get("title", "")
+        if func_name == "make_voiceover":
+            return "Recording the voice-over"
         if func_name == "k10_send":
             return "Drafting K-10 mail for ALPHA"
         if func_name == "watch_attached_video":
@@ -550,13 +571,90 @@ class BetaAgent(ac.Agent):
                     "Rewrite it with working controls (buttons/tabs that change the screen using inline JavaScript, state kept in "
                     "plain variables, plus CSS transitions or animations) and call show_preview again.")
         self._preview_nudged = False
+        limit = 300_000
+        if "BETA_VOICEOVER_" in str(html or ""):
+            html, used = self._attach_voiceovers(str(html))
+            if used:
+                limit = 1_400_000
         try:
-            info = file_store.create("%s.html" % (str(title or "preview")[:60]), html, max_bytes=300_000)
+            info = file_store.create("%s.html" % (str(title or "preview")[:60]), html, max_bytes=limit)
         except file_store.FileError as e:
             return "Couldn't show the preview: %s" % e
         self._emit_card({"kind": "preview", "id": info["id"], "title": str(title or "Preview")[:80], "size": info["size"]})
         return ("Showed the user a preview called '%s' in the chat (it can also be downloaded as .html). Say in one short line "
                 "what it shows and ask what to change." % title)
+
+    # ---- voice-overs: real Edge-TTS audio for previews / videos ----
+    _voiceovers = None
+
+    def _pick_voice(self, wanted):
+        w = str(wanted or "").strip().lower()
+        if not w:
+            return tts_edge.DEFAULT_VOICE
+        for v in tts_edge.VOICE_LIST:
+            if w in (v["id"].lower(), v["name"].lower()):
+                return v["id"]
+        return tts_edge.DEFAULT_VOICE
+
+    def _make_voiceover(self, script, voice="", explanation=""):
+        from concurrent.futures import ThreadPoolExecutor
+        spoken = tts_edge.prepare_text(script)
+        if not spoken:
+            return "There is nothing to speak in that script."
+        parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", spoken) if p.strip()]
+        merged = []
+        for p in parts:                       # very short pieces are joined to the one before, so there are fewer clips
+            if merged and len(merged[-1]) < 40:
+                merged[-1] += " " + p
+            else:
+                merged.append(p)
+        if len(merged) > 16:
+            return "That script has too many sentences for one voice-over (16 at most). Shorten it."
+        vid = self._pick_voice(voice)
+
+        def one(piece):
+            return tts_edge.synthesize(piece, vid)
+        try:
+            with ThreadPoolExecutor(max_workers=2) as ex:
+                clips = list(ex.map(one, merged))
+        except tts_edge.TTSError as e:
+            return "Couldn't make the voice-over: %s" % e
+        except Exception as e:
+            return "Couldn't make the voice-over (%s)." % type(e).__name__
+        audio = b"".join(clips)
+        if len(audio) > 700_000:
+            return "That voice-over is too long (keep it under about 100 seconds). Shorten the script."
+        # Edge voices are 48 kbit/s mono MP3 = 6000 bytes per second, so each clip's length is known from its size
+        t, lines = 0.0, []
+        for i, (piece, c) in enumerate(zip(merged, clips), 1):
+            d = len(c) / 6000.0
+            lines.append("%d. %.1f-%.1f s: %s" % (i, t, t + d, piece))
+            t += d
+        if self._voiceovers is None:
+            self._voiceovers = {}
+        n = max(self._voiceovers) + 1 if self._voiceovers else 1
+        self._voiceovers[n] = audio
+        for k in sorted(self._voiceovers)[:-3]:
+            self._voiceovers.pop(k, None)
+        name = next((v["name"] for v in tts_edge.VOICE_LIST if v["id"] == vid), vid)
+        return ("Voice-over ready (voice: %s, about %.0f seconds). Use it like this in the HTML you pass to show_preview:\n"
+                "<audio id=\"vo\" src=\"BETA_VOICEOVER_%d\" preload=\"auto\"></audio>\n"
+                "Call document.getElementById('vo').play() INSIDE the Play button's click handler (audio only starts after a tap), "
+                "start the animation at the same moment, and show each caption at its start time (or follow vo.currentTime). "
+                "End the animation when the audio ends (the 'ended' event). Do not paste any audio data yourself: the server "
+                "swaps BETA_VOICEOVER_%d for the real audio.\nSentence timings:\n%s"
+                % (name, t, n, n, "\n".join(lines)))
+
+    def _attach_voiceovers(self, html):
+        import base64
+        used = False
+        for n, audio in list((self._voiceovers or {}).items()):
+            token = "BETA_VOICEOVER_%d" % n
+            if re.search(token + r"(?!\d)", html):
+                uri = "data:audio/mpeg;base64," + base64.b64encode(audio).decode("ascii")
+                html = re.sub(token + r"(?!\d)", lambda m: uri, html)
+                used = True
+        return html, used
 
     def _watch_attached_video(self, question, video_id=""):
         model = self.forced if (self.forced and not str(self.forced).startswith("groq")) else ac.MODEL
