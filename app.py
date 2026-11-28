@@ -550,12 +550,12 @@ def _security_headers(resp):
     resp.headers["X-Beta"] = "1"          # lets the service worker tell B.E.T.A.'s own pages from Render's "waking up" page
     if request.path.startswith("/api/preview/") and resp.status_code == 200:
         # A preview is model-written HTML. It may be shown inside this site's own page ONLY, and it runs in a locked box:
-        # its own scripts and styles work, but it has no network, no storage and no access to the page around it.
+        # its own scripts and styles work (plus Three.js from cdnjs.cloudflare.com, nothing else), but it has no network, no storage and no access to the page around it.
         resp.headers["X-Frame-Options"] = "SAMEORIGIN"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Content-Security-Policy"] = (
-            "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+            "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; "
             "img-src data:; font-src data:; media-src data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
         return resp
     resp.headers["X-Frame-Options"] = "DENY"
