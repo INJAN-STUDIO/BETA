@@ -1060,26 +1060,43 @@ def term_result():
 # In the locked box, localStorage / sessionStorage / document.cookie THROW an error, and alert() / confirm() do nothing.
 # AI-written pages use them all the time, and one thrown error stops the page's whole script - which is why some previews
 # looked frozen. This tiny script, added in front of the page, gives them harmless in-memory stand-ins.
-# A small pause / play button for previews that play sound or animate (videos, voice-overs, 3D scenes). It pauses every
-# <audio>/<video>, CSS animations, and freezes the page's clock (requestAnimationFrame, performance.now, Date.now), so a
-# paused animation carries on from the same spot. Added in front of the page, like the shim below.
-PREVIEW_PAUSE = (
-    "<script>(function(){var paused=false,off=0,pt=0,q=[],media=[],anims=[];"
-    "var rAF=window.requestAnimationFrame.bind(window),pn=performance.now.bind(performance),dn=Date.now.bind(Date);"
-    "performance.now=function(){return(paused?pt:pn())-off};Date.now=function(){return(paused?pt:pn())-off+dn()-pn()};"
-    "window.requestAnimationFrame=function(cb){return rAF(function(t){if(paused){q.push(cb)}else{cb(t-off)}})};"
-    "function setPaused(p){if(p===paused)return;if(p){pt=pn();paused=true;media=[];"
-    "document.querySelectorAll('audio,video').forEach(function(m){if(!m.paused&&!m.ended){media.push(m);m.pause()}});"
-    "anims=[];try{document.getAnimations().forEach(function(a){if(a.playState==='running'){anims.push(a);a.pause()}})}catch(e){}}"
-    "else{off+=pn()-pt;paused=false;media.forEach(function(m){try{m.play()}catch(e){}});anims.forEach(function(a){try{a.play()}catch(e){}});"
-    "var w=q.splice(0);w.forEach(function(cb){rAF(function(t){cb(t-off)})})}}"
-    "function add(){if(!document.querySelector('audio,video,canvas'))return;var b=document.createElement('button');"
-    "b.setAttribute('aria-label','Pause or play');b.textContent='\\u23F8';"
-    "b.style.cssText='position:fixed;top:8px;right:8px;z-index:2147483647;width:40px;height:40px;border-radius:50%;border:0;"
-    "background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:40px;padding:0;cursor:pointer;opacity:.85';"
-    "b.onclick=function(){setPaused(!paused);b.textContent=paused?'\\u25B6':'\\u23F8'};document.body.appendChild(b)}"
-    "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(add,400)});else setTimeout(add,400);"
-    "})();</script>")
+# Two small buttons for previews that animate or play sound (videos, voice-overs, 3D scenes), added in front of the page:
+#   VIDEO button: freezes the picture (requestAnimationFrame, performance.now, Date.now, CSS animations, <video> elements), so a
+#                 paused animation carries on from the same spot.
+#   AUDIO button: pauses / resumes the sound (every <audio>/<video>, new Audio(), Web Audio, speechSynthesis).
+# They work separately: you can pause the picture and keep the voice, or pause the voice and keep the picture.
+PREVIEW_PAUSE = ("<script>" + r"""(function(){
+var vPaused=false,off=0,pt=0,q=[],vMedia=[],anims=[];
+var aPaused=false,aMedia=[],ctxs=[],seen=[],audioSeen=false;
+var rAF=window.requestAnimationFrame.bind(window),pn=performance.now.bind(performance),dn=Date.now.bind(Date);
+performance.now=function(){return(vPaused?pt:pn())-off};
+Date.now=function(){return(vPaused?pt:pn())-off+dn()-pn()};
+window.requestAnimationFrame=function(cb){return rAF(function(t){if(vPaused){q.push(cb)}else{cb(t-off)}})};
+try{var P=HTMLMediaElement.prototype,op=P.play;P.play=function(){if(seen.indexOf(this)<0)seen.push(this);audioSeen=true;return op.apply(this,arguments)}}catch(e){}
+try{var AC=window.AudioContext||window.webkitAudioContext;if(AC){var W=function(){var c=new AC(...arguments);ctxs.push(c);audioSeen=true;return c};W.prototype=AC.prototype;window.AudioContext=W;window.webkitAudioContext=W}}catch(e){}
+try{if(window.speechSynthesis){var os=speechSynthesis.speak.bind(speechSynthesis);speechSynthesis.speak=function(u){audioSeen=true;return os(u)}}}catch(e){}
+function medias(){var l=seen.slice();document.querySelectorAll('audio,video').forEach(function(m){if(l.indexOf(m)<0)l.push(m)});return l}
+function setVideoPaused(p){if(p===vPaused)return;
+ if(p){pt=pn();vPaused=true;vMedia=[];medias().forEach(function(m){if(m.tagName==='VIDEO'&&!m.paused&&!m.ended){vMedia.push(m);m.pause()}});
+  anims=[];try{document.getAnimations().forEach(function(a){if(a.playState==='running'){anims.push(a);a.pause()}})}catch(e){}}
+ else{off+=pn()-pt;vPaused=false;vMedia.forEach(function(m){try{m.play()}catch(e){}});anims.forEach(function(a){try{a.play()}catch(e){}});
+  var w=q.splice(0);w.forEach(function(cb){rAF(function(t){cb(t-off)})})}}
+function setAudioPaused(p){if(p===aPaused)return;
+ if(p){aPaused=true;aMedia=[];medias().forEach(function(m){if(m.tagName!=='VIDEO'&&!m.paused&&!m.ended){aMedia.push(m);m.pause()}});
+  ctxs.forEach(function(c){try{c.suspend()}catch(e){}});try{speechSynthesis.pause()}catch(e){}}
+ else{aPaused=false;aMedia.forEach(function(m){try{m.play()}catch(e){}});ctxs.forEach(function(c){try{c.resume()}catch(e){}});try{speechSynthesis.resume()}catch(e){}}}
+function mk(label,right,onclick){var b=document.createElement('button');b.setAttribute('aria-label',label);
+ b.style.cssText='position:fixed;top:8px;right:'+right+'px;z-index:2147483647;width:40px;height:40px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:17px;line-height:40px;padding:0;cursor:pointer;opacity:.85;display:none';
+ b.onclick=onclick;document.body.appendChild(b);return b}
+function init(){
+ var vb=mk('Pause or play the video',8,function(){setVideoPaused(!vPaused);vb.textContent=vPaused?'▶':'⏸'});vb.textContent='⏸';
+ var ab=mk('Pause or play the audio',54,function(){setAudioPaused(!aPaused);ab.textContent=aPaused?'\u{1F507}':'\u{1F50A}'});ab.textContent='\u{1F50A}';
+ var tries=0,t=setInterval(function(){tries++;
+  if(document.querySelector('canvas,video,svg'))vb.style.display='block';
+  if(audioSeen||document.querySelector('audio,video'))ab.style.display='block';
+  if(tries>40)clearInterval(t)},500)}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();""" + "</script>")
 
 PREVIEW_SHIM = (
     "<script>(function(){function mk(){var m={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null},"
