@@ -11,6 +11,7 @@ on:
       - package.json
       - www/**
       - android/**
+      - android-extras/**
       - .github/workflows/build-apk.yml
 
 jobs:

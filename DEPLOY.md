@@ -1,3 +1,10 @@
+# B.E.T.A. 5.5 - NEW APK NEEDED (once)
+
+- The invite Share button now opens Android's normal share sheet (WhatsApp, Bluetooth, copy, SMS ...). That part is native, so run
+  GitHub -> Actions -> "Build Android APK" -> Run workflow (it also starts by itself when android-extras/ changes) and install the new APK.
+  Until then the button copies the full invite message instead.
+Version number to look for: 5.5.
+
 # B.E.T.A. 5.4 (server + web only, no new APK)
 
 - **Log out everywhere** (menu, above Lock B.E.T.A.): logs every device out and keeps the account locked until the password is typed again. Lock B.E.T.A. still only logs out this phone.

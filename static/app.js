@@ -2902,13 +2902,18 @@ function codeRow(code) {
   row.appendChild(b);
   const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'icon-btn'; sh.setAttribute('aria-label', 'Share invite code'); sh.title = 'Share invite code';
   sh.innerHTML = iconSvg('share');
-  sh.addEventListener('click', async () => {             // the phone's share sheet (WhatsApp, Telegram, SMS...); WhatsApp link if there is none
+  sh.addEventListener('click', async () => {             // the phone's normal share sheet: WhatsApp, Bluetooth, copy, SMS ...
     const text = 'Join me on B.E.T.A., my AI assistant. Open ' + location.origin + ' and use this invite code: ' + code + ' (it works once and expires in 14 days).';
-    if (navigator.share) {
+    const nat = nativePlugin('ShareTarget');
+    if (nat && nat.shareText) {                          // the Android app (newest APK): Android's own share sheet
+      try { await nat.shareText({ text, title: 'Share B.E.T.A. invite' }); return; } catch (e) { /* try the next way */ }
+    }
+    if (navigator.share) {                               // a browser that has its own share sheet
       try { await navigator.share({ title: 'B.E.T.A. invite', text }); return; }
       catch (e) { if (e && e.name === 'AbortError') return; }
     }
-    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    const ok = await copyText(text);                     // no share sheet here: copy the whole message to paste anywhere
+    toast(ok ? 'Invite message copied - paste it in any app' : 'Could not share. Copy the code by hand.', !ok);
   });
   row.appendChild(sh);
   return row;

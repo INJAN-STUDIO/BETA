@@ -1,6 +1,7 @@
 package __PACKAGE__;
 
 import android.content.ClipData;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
@@ -81,6 +82,28 @@ public class ShareTargetPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("items", arr);
         call.resolve(ret);
+    }
+
+    /** Opens Android's normal share sheet (WhatsApp, Bluetooth, copy, SMS ...) for a piece of text. */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        String text = call.getString("text", "");
+        String title = call.getString("title", "Share");
+        if (text == null || text.isEmpty()) { call.reject("Nothing to share"); return; }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            Intent chooser = Intent.createChooser(send, title);
+            try {   // do not offer B.E.T.A. itself in its own share sheet
+                chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        new ComponentName[]{new ComponentName(getContext(), getActivity().getClass())});
+            } catch (Throwable ignored) { }
+            getActivity().startActivity(chooser);
+            call.resolve();
+        } catch (Throwable t) {
+            call.reject("Could not open the share sheet");
+        }
     }
 
     // ---------------------------------------------------------------- reading
