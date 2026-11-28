@@ -598,29 +598,21 @@ class BetaAgent(ac.Agent):
 
     def _make_voiceover(self, script, voice="", explanation=""):
         from concurrent.futures import ThreadPoolExecutor
-        spoken = tts_edge.prepare_text(script)
-        if not spoken:
+        pieces = tts_edge.plan(script, sentences=True)
+        if not pieces:
             return "There is nothing to speak in that script."
-        parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", spoken) if p.strip()]
-        merged = []
-        for p in parts:                       # very short pieces are joined to the one before, so there are fewer clips
-            if merged and len(merged[-1]) < 40:
-                merged[-1] += " " + p
-            else:
-                merged.append(p)
-        if len(merged) > 16:
-            return "That script has too many sentences for one voice-over (16 at most). Shorten it."
         vid = self._pick_voice(voice)
 
-        def one(piece):
-            return tts_edge.synthesize(piece, vid)
+        def one(p):
+            return tts_edge.synth_piece(p[0], vid) + tts_edge.silence(p[1])
         try:
             with ThreadPoolExecutor(max_workers=2) as ex:
-                clips = list(ex.map(one, merged))
+                clips = list(ex.map(one, pieces))
         except tts_edge.TTSError as e:
             return "Couldn't make the voice-over: %s" % e
         except Exception as e:
             return "Couldn't make the voice-over (%s)." % type(e).__name__
+        merged = [p[0] for p in pieces]
         audio = b"".join(clips)
         if len(audio) > 700_000:
             return "That voice-over is too long (keep it under about 100 seconds). Shorten the script."

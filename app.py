@@ -942,7 +942,7 @@ def tts():
     if len(text) > 20000:
         return jsonify(error="That message is too long to read aloud."), 400
     if not body.get("preview"):
-        text = speech_text.speakable(text)              # say what a person would say: no code, links, tables or symbols
+        text = speech_text.speakable(text, keep_breaks=True)              # say what a person would say: no code, links, tables or symbols
         if not text:
             return jsonify(error="Nothing to read."), 400
     wanted = body.get("voice")

@@ -32,7 +32,8 @@ def _tidy_inline_code(m):
     return " " + code + " "
 
 
-def speakable(text):
+def speakable(text, keep_breaks=False):
+    """keep_breaks=True keeps line / paragraph breaks (as \\n and \\n\\n) so the voice can pause there."""
     t = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
 
     # code blocks (also one that was never closed) and tables are replaced by a marker, said once at the end
@@ -72,10 +73,12 @@ def speakable(text):
     t = re.sub(r"~\s*(?=\d)", "about ", t)
 
     # line by line: every line is a sentence of its own, so the voice pauses at the end of it
-    out, said_code, said_table = [], False, False
+    out, said_code, said_table, para_after = [], False, False, set()
     for line in t.split("\n"):
         line = line.strip()
         if not line:
+            if out:
+                para_after.add(len(out) - 1)
             continue
         if _CODE_MARK in line or _TABLE_MARK in line:
             if _CODE_MARK in line:
@@ -94,9 +97,21 @@ def speakable(text):
             line += "."
         out.append(line)
     if said_code:
+        para_after.add(len(out) - 1)
         out.append(CODE_SAID)
     if said_table:
+        para_after.add(len(out) - 1)
         out.append(TABLE_SAID)
+    if keep_breaks:
+        s = ""
+        for i, line in enumerate(out):
+            s += line
+            if i < len(out) - 1:
+                s += "\n\n" if i in para_after else "\n"
+        s = re.sub(r"[ \t]+([.,!?;:])", r"\1", s)
+        s = re.sub(r"([.!?])([ \t]*\.)+", r"\1", s)
+        s = re.sub(r"[ \t]+", " ", s)
+        return re.sub(r" *\n *", lambda m: "\n", s).strip()
     s = " ".join(out)
     s = re.sub(r"\s+([.,!?;:])", r"\1", s)
     s = re.sub(r"([.!?])(\s*\.)+", r"\1", s)
