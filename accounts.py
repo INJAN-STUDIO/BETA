@@ -35,7 +35,8 @@ PBKDF_ROUNDS = 150_000
 PER_ACCOUNT_KEYS = ("memory", "model_pref", "usage", "push_subs", "notify_prefs", "brain", "voice_pref")
 LIKES = ["Football", "Music", "Coding", "Gaming", "School", "Business", "Movies", "Anime", "Faith"]
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-GEMINI_KEY_RE = re.compile(r"^AIza[0-9A-Za-z_\-]{35}$")
+# Google AI Studio keys come in two shapes: the older "AIza..." (39 characters) and the newer "AQ.Ab..." (about 53).
+GEMINI_KEY_RE = re.compile(r"^(AIza[0-9A-Za-z_\-]{35}|AQ\.[0-9A-Za-z_\-]{30,90})$")
 
 
 class AccountError(Exception):
@@ -408,9 +409,9 @@ def check_gemini_key_format(key):
     if not key:
         return "Paste your key first."
     if key.startswith("gsk_"):
-        return "That is a Groq key. This box is for a Google AI Studio key, which starts with AIza."
-    if not key.startswith("AIza"):
-        return "That does not look like a Google AI Studio key. It should start with AIza."
+        return "That is a Groq key. This box is for a Google AI Studio key, which starts with AIza or AQ."
+    if not (key.startswith("AIza") or key.startswith("AQ.")):
+        return "That does not look like a Google AI Studio key. It should start with AIza or AQ."
     if not GEMINI_KEY_RE.match(key):
         return "That key looks cut off or has extra characters. Copy it again in full."
     return ""
@@ -418,9 +419,9 @@ def check_gemini_key_format(key):
 
 def verify_gemini_key(key):
     """Asks Google whether the key works. Returns '' if it does, otherwise a plain-words reason."""
-    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1&key=" + key
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url), timeout=10) as r:
+    url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1"
+    try:        # the key goes in a header (works for both key shapes and keeps it out of any logged address)
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"x-goog-api-key": key}), timeout=10) as r:
             r.read(200)
         return ""
     except urllib.error.HTTPError as e:

@@ -2960,7 +2960,7 @@ function renderOwnKey() {
   steps.appendChild(open); body.appendChild(steps);
   body.appendChild(cardLabel('Paste your key'));
   const line = document.createElement('div'); line.className = 'key-line';
-  const input = document.createElement('input'); input.className = 'field'; input.id = 'key-input'; input.placeholder = 'AIza…'; input.autocomplete = 'off'; input.spellcheck = false; input.value = KEYS.val;
+  const input = document.createElement('input'); input.className = 'field'; input.id = 'key-input'; input.placeholder = 'AIza… or AQ.…'; input.autocomplete = 'off'; input.spellcheck = false; input.value = KEYS.val;
   const paste = document.createElement('button'); paste.type = 'button'; paste.className = 'icon-btn'; paste.setAttribute('aria-label', 'Paste from clipboard'); paste.title = 'Paste from clipboard'; paste.innerHTML = iconSvg('clipboard');
   paste.addEventListener('click', async () => {
     try { input.value = ((await navigator.clipboard.readText()) || '').trim(); KEYS.val = input.value; KEYS.err = ''; renderOwnKey(); }
