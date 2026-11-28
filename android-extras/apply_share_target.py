@@ -25,6 +25,12 @@ for name in ("ShareTargetPlugin.java", "MainActivity.java"):
 
 # 2. Manifest
 m = open(manifest, encoding="utf-8").read()
+if "WRITE_EXTERNAL_STORAGE" not in m:      # only needed on Android 9 and older, to save downloads
+    perm = '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n'
+    i = m.index("<application")
+    m = m[:i] + perm + "\n    " + m[i:]
+    open(manifest, "w", encoding="utf-8").write(m)
+    print("Storage permission (old Android only) added.")
 if "android.intent.action.SEND" in m:
     print("Share filters already present.")
 else:

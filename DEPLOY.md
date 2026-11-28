@@ -7,6 +7,9 @@ NEW in 5.2:
 2. Server update that was never uploaded as its own release: alert log in /api/health and "away" delay (PUSH_AWAY_S=3),
    push tag removed so alerts no longer replace each other.
 
+3. **Fix:** Download buttons (files B.E.T.A. makes, saved pictures) did nothing in the Android app because its web view had
+   no download handler. Files now go to your phone's Downloads folder with a notification (needs the new APK).
+
 Version number to look for: 5.2 (APP_VERSION is already bumped in app.py; /api/health should show "5.2").
 
 ## What to do for 5.2
