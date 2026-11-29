@@ -110,6 +110,7 @@ MAX_REMEMBERED_MESSAGES = 40
 # dispatch, so a hallucinated call to a removed tool still can't run.
 ALLOWED_TOOLS = None
 
+GROQ_PROMPT_LITE = None   # optional: (system_prompt, last_user_message) -> a shorter prompt for Groq's small per-minute allowance
 PROMPT_PROVIDER = None   # B.E.T.A. sets this: a function returning the system prompt for the account being served
 
 
@@ -1175,7 +1176,7 @@ class Agent:
     # (input + output combined) - far below what a real conversation with
     # Gemini needs. Budget conservatively so there's room left for the
     # actual reply, not just the prompt.
-    GROQ_SAFE_INPUT_TOKENS = 5000
+    GROQ_SAFE_INPUT_TOKENS = 5200       # prompt + tool list + history together
 
     def _messages_for_request(self):
         """Full history for Gemini. For Groq, delegate to AIRIS to trim
@@ -1183,7 +1184,19 @@ class Agent:
         failing on every single request."""
         if self.active_provider != "groq":
             return self.messages
-        return AIRIS.trim_for_provider(self.messages, self.GROQ_SAFE_INPUT_TOKENS)
+        msgs = self.messages
+        if GROQ_PROMPT_LITE and msgs and msgs[0].get("role") == "system":
+            last_user = next((str(m.get("content", "")) for m in reversed(msgs) if m.get("role") == "user"), "")
+            try:
+                lite = GROQ_PROMPT_LITE(str(msgs[0].get("content", "")), last_user)
+                msgs = [dict(msgs[0], content=lite)] + list(msgs[1:])
+            except Exception:
+                pass
+        try:       # the tool list is sent with every request too, so it counts against the per-minute allowance
+            tool_tokens = len(json.dumps(self._tools_schema(), default=str)) // 4
+        except Exception:
+            tool_tokens = 1200
+        return AIRIS.trim_for_provider(msgs, max(self.GROQ_SAFE_INPUT_TOKENS - tool_tokens, 1200))
 
     def _call_with_fallback(self):
         client, models_to_try = self._current_client_and_models()
@@ -1256,7 +1269,7 @@ class Agent:
                            "won't help. Check that GROQ_API_KEY in personal_brain/config.json "
                            "is current and active at console.groq.com.")
             else:
-                advice = "Both are unavailable right now - try again in a few minutes."
+                advice = "Both are limited right now (free allowances refill every minute or so) - wait about a minute and send it again."
             raise RuntimeError(
                 f"AIRIS already switched ALPHA to the Groq fallback because "
                 f"{why}, but the fallback just failed too:\n\n{combined}\n\n{advice}"

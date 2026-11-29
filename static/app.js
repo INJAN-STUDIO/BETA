@@ -2530,6 +2530,19 @@ async function disablePush(sub) {
   toast('Notifications off');
 }
 // Opened the app with notifications already on: make sure the server still has this phone saved.
+// Reply alerts are ON by default in the app: the first time (and only if you never turned them on or off yourself),
+// ask Android for permission and register this phone. Turning them off in the menu is remembered and never overridden.
+const NOTIFY_CHOICE = 'beta_notify_choice';
+async function autoEnableNotify() {
+  if (!NATIVE || !nativePush || store.get(NOTIFY_CHOICE) || store.get(FCM_STORE)) return;
+  store.set(NOTIFY_CHOICE, 'auto');
+  try {
+    const info = await api('/api/notify/info');
+    if (!info.fcm) { store.set(NOTIFY_CHOICE, ''); return; }                      // server not ready: try again next time
+    if (!(await fcmPermission(true))) return;                                     // said no: leave it off, the menu can still turn it on
+    await startFcm();
+  } catch (e) { store.set(NOTIFY_CHOICE, ''); }
+}
 async function syncPushSub() {
   if (ME && !ME.owner) return;
   if (NATIVE) {
@@ -2548,11 +2561,13 @@ $('m-notify').addEventListener('click', async () => {
       if (have) {                                                                    // on -> off
         try { await api('/api/fcm/unregister', { method: 'POST', body: { token: have } }); } catch (e) { /* ignore */ }
         store.set(FCM_STORE, '');
+        store.set(NOTIFY_CHOICE, 'off');
         toast('Notifications off');
       } else {
         const info = await api('/api/notify/info');
         if (!info.fcm) { toast('The server has no Firebase key yet (FIREBASE_SERVICE_ACCOUNT on Render).', true); return; }
         if (!(await fcmPermission(true))) { toast('Notifications are blocked for B.E.T.A. - allow them in the phone settings: Apps > B.E.T.A. > Notifications.', true); return; }
+        store.set(NOTIFY_CHOICE, 'on');
         await startFcm();
         setTimeout(() => api('/api/push/test', { method: 'POST', body: {} }).catch(() => {}), 2500);   // a test alert once the phone is registered
         toast('Notifications on');
@@ -2718,6 +2733,7 @@ async function startApp(fromId) {
   updateUsage(st.usage);
   scrollDown(true);
   syncPushSub();
+  setTimeout(autoEnableNotify, 3000);
   startK10Watch();
   lastPresence = null; sendPresence(isAway());
   shareReady = true; pullShared();

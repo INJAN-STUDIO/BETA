@@ -191,6 +191,31 @@ def prompt_for(uid):
     return friend_prompt(user) if user else BETA_PROMPT
 
 
+_LITE_SECTIONS = (            # (heading, words in the user's message that bring the section back)
+    ("Previews: ", ("preview", "mockup", "mock-up", "design", "layout", "3d", "three", "game", "website", "web page", "webpage", "html",
+                    "animation", "animate", "app", "demo", "show me", "build", "make me", "page", "ui", "interface")),
+    ("Voice-overs: ", ("voice", "narrat", "voiceover", "voice-over", "video", "short", "animation", "speak")),
+    ("Videos: ", ("video", "watch", "clip")),
+)
+
+
+def _groq_lite_prompt(prompt, last_user):
+    """Groq's free tier allows only ~8,000 tokens a minute, and the full prompt is a quarter of that. Sections about previews,
+    voice-overs and attached videos are left out unless the message is about them."""
+    low = (last_user or "").lower()
+    for head, words in _LITE_SECTIONS:
+        if any(w in low for w in words):
+            continue
+        a = prompt.find("\n\n" + head)
+        if a < 0:
+            continue
+        b = prompt.find("\n\n", a + 2 + len(head))
+        while b >= 0 and prompt[b + 2:b + 3] in (" ", "-", "*"):          # a blank line inside the section: keep looking
+            b = prompt.find("\n\n", b + 2)
+        prompt = prompt[:a] + (prompt[b:] if b >= 0 else "")
+    return prompt
+
+
 _usage_lock = threading.Lock()
 _usage_by = {}
 
@@ -843,6 +868,7 @@ def configure():
     ac.save_memory = _save_memory
     ac.USAGE = _UsageProxy()                    # the tracker of whichever account is being served (see usage_for)
     ac.PROMPT_PROVIDER = lambda: prompt_for(userctx.get_uid())
+    ac.GROQ_PROMPT_LITE = _groq_lite_prompt
     # Phone data plan: keep image payloads small. Serper thumbnails are tiny;
     # anything bigger than this is skipped rather than sent over mobile data.
     image_search.THUMB_MAX_BYTES = 150_000
