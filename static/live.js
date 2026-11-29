@@ -30,7 +30,7 @@
   }
 
   function playChunk(b64) {
-    if (!L || !L.ctx) return;
+    if (!L || !L.ctx || L.discard) return;
     const bin = atob(b64), n = bin.length >> 1, buf = L.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 0x8000) v -= 0x10000; ch[i] = v / 0x8000; }
     const src = L.ctx.createBufferSource(); src.buffer = buf; src.connect(L.ctx.destination);
@@ -52,13 +52,13 @@
     if (msg.setupComplete) { L.ready = true; startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
     if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
     const sc = msg.serverContent; if (!sc) return;
-    if (sc.interrupted) { stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
+    if (sc.interrupted) { L.discard = false; stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
     if (sc.inputTranscription && sc.inputTranscription.text) { if (L.outBuf) flushBeta(); L.inBuf += sc.inputTranscription.text; }
     if (sc.outputTranscription && sc.outputTranscription.text) { if (L.inBuf) flushUser(); L.outBuf += sc.outputTranscription.text; }
     const parts = sc.modelTurn && sc.modelTurn.parts;
     if (parts) parts.forEach((p) => { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
     if (sc.turnComplete) {
-      flushUser(); flushBeta();
+      L.discard = false; flushUser(); flushBeta();
       const wait = Math.max(0, (L.playAt - (L.ctx ? L.ctx.currentTime : 0)) * 1000);
       setTimeout(() => { if (L && L.sources.length === 0) { setOrb('listening'); setStatus('Listening… just talk'); } }, wait + 150);
     }
@@ -88,6 +88,7 @@
     const proc = L.ctx.createScriptProcessor(4096, 1, 1);
     proc.onaudioprocess = (ev) => {
       if (!L || !L.ready || L.muted || !L.ws || L.ws.readyState !== 1) return;
+      if (L.sources.length || L.ctx.currentTime < L.playAt + 0.45) return;      // don't listen while B.E.T.A. talks: the phone's own speaker would cut him off
       const data = pcm16(downsample(ev.inputBuffer.getChannelData(0), L.ctx.sampleRate, 16000));
       L.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBytes(data), mimeType: 'audio/pcm;rate=16000' } } }));
     };
@@ -126,7 +127,7 @@
     if (L) return;
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast("This phone can't open the microphone here.", true); return; }
     show('live'); setOrb('connecting'); setStatus('Connecting…');
-    L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false,
+    L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false, discard: false,
           inBuf: '', outBuf: '', turns: [], ending: false, retried: false, timer: null };
     let info;
     try {
@@ -161,6 +162,9 @@
   document.addEventListener('DOMContentLoaded', () => {
     const open = $('m-live'); if (!open) return;
     open.addEventListener('click', () => { hide('menu'); start(); });
+    $('live-talk').addEventListener('click', () => {
+      if (!L) return; L.discard = true; stopPlayback(); setOrb('listening'); setStatus('Listening… go ahead');
+    });
     $('live-end').addEventListener('click', () => end());
     $('live-mute').addEventListener('click', () => {
       if (!L) return; L.muted = !L.muted;
