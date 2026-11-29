@@ -105,6 +105,18 @@
     const sel = $('live-voice'); if (!sel || sel.options.length) return;
     (info.voices || []).forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
     sel.value = pickedVoice(info);
+    $('live-preview').onclick = async () => {
+      const btn = $('live-preview'); btn.disabled = true; const old = btn.textContent; btn.textContent = '…';
+      try {
+        const res = await fetch('/api/live/preview', { method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'beta' }, body: JSON.stringify({ voice: sel.value }) });
+        if (!res.ok) { let m = ''; try { m = (await res.json()).error; } catch (e) { /* not json */ } throw new Error(m || 'No sample available.'); }
+        const url = URL.createObjectURL(await res.blob());
+        if (L && L.previewAudio) { try { L.previewAudio.pause(); } catch (e) { /* ignore */ } }
+        const a = new Audio(url); if (L) L.previewAudio = a; a.onended = () => URL.revokeObjectURL(url); await a.play();
+      } catch (e) { toast((e && e.message) || "Couldn't play the sample.", true); }
+      finally { btn.disabled = false; btn.textContent = old; }
+    };
     sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
   }
   function setupMessage(info, alt) {

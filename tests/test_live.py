@@ -55,4 +55,14 @@ check("history persisted", saved.get("n") == 3, saved)
 check("empty save is harmless", c.post("/api/live/save", json={"turns": []}, headers=H).get_json()["saved"] == 0)
 html = c.get("/").get_data(as_text=True)
 check("page has the menu item, overlay and script", all(k in html for k in ('id="m-live"', 'id="live-orb"', "/static/live.js")))
+import base64 as _b
+calls = []
+def fake_tts(req, timeout=0):
+    calls.append(json.loads(req.data)); return FakeResp({"candidates": [{"content": {"parts": [{"inlineData": {"data": _b.b64encode(b"\x00\x01" * 100).decode()}}]}}]})
+appmod.urllib.request.urlopen = fake_tts
+r = c.post("/api/live/preview", json={"voice": "Puck"}, headers=H)
+check("preview gives a wav", r.status_code == 200 and r.data[:4] == b"RIFF" and r.mimetype == "audio/wav", r.data[:20])
+check("preview asks for that voice", calls[0]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Puck")
+c.post("/api/live/preview", json={"voice": "Puck"}, headers=H); check("sample is made once", len(calls) == 1)
+check("unknown voice refused", c.post("/api/live/preview", json={"voice": "../x"}, headers=H).status_code == 400)
 print("%d passed, %d failed" % (ok, fail)); sys.exit(1 if fail else 0)

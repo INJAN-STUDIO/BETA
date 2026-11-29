@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "5.9"
+APP_VERSION = "5.10"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1051,6 +1051,47 @@ def live_save():
             print("[B.E.T.A.] live save failed:", repr(e))
             return jsonify(error="Couldn't save the conversation to the chat."), 500
     return jsonify(saved=len(turns))
+
+
+LIVE_PREVIEW_MODEL = os.environ.get("LIVE_PREVIEW_MODEL", "gemini-2.5-flash-preview-tts").strip()
+_LIVE_SAMPLES = {}          # voice -> wav bytes (a sample never changes, so each is made once per server start)
+
+
+@app.route("/api/live/preview", methods=["POST"])
+def live_preview():
+    """A short spoken sample of one live voice (made with Google's text-to-speech, which has the same voices)."""
+    uid = _uid()
+    voice = str((request.get_json(silent=True) or {}).get("voice", ""))
+    if voice not in LIVE_VOICES:
+        return jsonify(error="That voice isn't available."), 400
+    wav = _LIVE_SAMPLES.get(voice)
+    if wav is None:
+        key = _live_key(uid)
+        if not key:
+            return jsonify(error="No Gemini key is set up on the server."), 503
+        payload = {"contents": [{"parts": [{"text": "Hi, I'm B.E.T.A. This is how I sound. Want to have a chat?"}]}],
+                   "generationConfig": {"responseModalities": ["AUDIO"],
+                                        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+        req = urllib.request.Request(
+            "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % LIVE_PREVIEW_MODEL,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+            import base64, io, wave
+            pcm = base64.b64decode(b64)
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(pcm)
+            wav = buf.getvalue()
+        except urllib.error.HTTPError as e:
+            return jsonify(error="Google wouldn't make a sample right now (error %d). Try again in a little while." % e.code), 502
+        except Exception:
+            return jsonify(error="Couldn't make a sample of that voice."), 502
+        _LIVE_SAMPLES[voice] = wav
+    return Response(wav, mimetype="audio/wav", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.route("/api/tts", methods=["POST"])
