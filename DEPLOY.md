@@ -1,3 +1,5 @@
+## 6.7 - Live voice hears better: mic captured at 16 kHz natively (no crude downsampling), browser noise-suppression/echo-cancel off (the mic is already muted while he talks), Nigerian-accent hint, shorter mute tail
+
 ## 6.6 - Live voice search is B.E.T.A.'s own tool (Serper, same key as the chat's web_search)
 Google's built-in search tool is refused for free live voice ("exceeded your quota"), so live voice now declares a `web_search` function and the page
 asks `/api/live/search` (uses SERPER_API_KEY). If Google refuses even that, live connects without search and shows why.

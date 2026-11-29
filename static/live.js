@@ -90,7 +90,7 @@
       }
     } catch (e) { /* carry on: the browser asks too */ }
     let lastErr = null;
-    for (const constraints of [{ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }, { audio: true }]) {
+    for (const constraints of [{ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }, { audio: true }]) {
       try { L.stream = await navigator.mediaDevices.getUserMedia(constraints); lastErr = null; break; } catch (e) { lastErr = e; }
     }
     if (lastErr) {
@@ -104,7 +104,7 @@
     const proc = L.ctx.createScriptProcessor(4096, 1, 1);
     proc.onaudioprocess = (ev) => {
       if (!L || !L.ready || L.muted || !L.ws || L.ws.readyState !== 1) return;
-      if (L.sources.length || L.ctx.currentTime < L.playAt + 0.45) return;      // don't listen while B.E.T.A. talks: the phone's own speaker would cut him off
+      if (L.sources.length || L.ctx.currentTime < L.playAt + 0.25) return;      // don't listen while B.E.T.A. talks: the phone's own speaker would cut him off
       const data = pcm16(downsample(ev.inputBuffer.getChannelData(0), L.ctx.sampleRate, 16000));
       L.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBytes(data), mimeType: 'audio/pcm;rate=16000' } } }));
     };
@@ -177,7 +177,8 @@
     let info;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      L.ctx = new AC(); if (L.ctx.resume) await L.ctx.resume();
+      try { L.ctx = new AC({ sampleRate: 16000 }); } catch (e) { L.ctx = new AC(); }       // 16 kHz lets the browser resample cleanly
+      if (L.ctx.resume) await L.ctx.resume();
       info = await api('/api/live/token', { method: 'POST', body: {} });
     } catch (e) { toast((e && e.message) || "Couldn't start live voice.", true); end(true); return; }
     if (!L) return;

@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.6"
+APP_VERSION = "6.7"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1024,6 +1024,7 @@ def live_token():
               "Never search on your own; answer other questions from what you know. "
               "Today's date is " + time.strftime("%A, %d %B %Y", time.gmtime()) + ". Your own knowledge is out of date, so when you search, "
               "say what the search found and rely on it, not on memory (results show dates; prefer the newest); if the results are unclear or only show old dates, say so instead of guessing. "
+              "The user is Nigerian and speaks English with a Nigerian accent; expect Nigerian names and places. If a request is unclear or sounds like it was misheard, ask them to repeat it rather than guessing. "
               "Never say you searched unless you actually used the search tool. "
               + ("Refer to the user as " + user["name"] + "." if user.get("name") else ""))
     return jsonify(token=token, model=LIVE_MODEL, system=system, voices=LIVE_VOICES, voice="Kore", max_seconds=14 * 60)
