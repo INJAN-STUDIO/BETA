@@ -31,6 +31,14 @@ if "WRITE_EXTERNAL_STORAGE" not in m:      # only needed on Android 9 and older,
     m = m[:i] + perm + "\n    " + m[i:]
     open(manifest, "w", encoding="utf-8").write(m)
     print("Storage permission (old Android only) added.")
+# Live voice: the web view only hands the microphone to a page when BOTH of these are declared (Capacitor asks for both).
+for name in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"):
+    if "android.permission." + name not in m:
+        perm = '    <uses-permission android:name="android.permission.%s" />\n' % name
+        i = m.index("<application")
+        m = m[:i] + perm + "\n    " + m[i:]
+        open(manifest, "w", encoding="utf-8").write(m)
+        print(name, "permission added.")
 if "android.intent.action.SEND" in m:
     print("Share filters already present.")
 else:
