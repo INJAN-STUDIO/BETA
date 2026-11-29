@@ -65,10 +65,23 @@
   }
 
   async function startMic() {
+    // Ask Android for the microphone first (same permission the keyboard-free voice button uses), then open it.
     try {
-      L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    } catch (e) {
-      toast('Microphone permission was not given. Allow it in the phone settings for B.E.T.A.', true); end(true); return;
+      const sp = (typeof nativePlugin === 'function') ? nativePlugin('SpeechRecognition') : null;
+      if (sp) {
+        let perm = await sp.checkPermissions();
+        if (!perm || perm.speechRecognition !== 'granted') await sp.requestPermissions();
+      }
+    } catch (e) { /* carry on: the browser asks too */ }
+    let lastErr = null;
+    for (const constraints of [{ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }, { audio: true }]) {
+      try { L.stream = await navigator.mediaDevices.getUserMedia(constraints); lastErr = null; break; } catch (e) { lastErr = e; }
+    }
+    if (lastErr) {
+      const n = (lastErr && lastErr.name) || 'error';
+      const why = (n === 'NotAllowedError' || n === 'SecurityError') ? 'The phone or app blocked the microphone'
+        : (n === 'NotFoundError') ? 'No microphone was found' : (n === 'NotReadableError') ? 'Another app is using the microphone' : 'The microphone could not be opened';
+      toast(why + ' (' + n + (lastErr.message ? ': ' + String(lastErr.message).slice(0, 80) : '') + ').', true); end(true); return;
     }
     if (!L) { return; }
     const src = L.ctx.createMediaStreamSource(L.stream);
