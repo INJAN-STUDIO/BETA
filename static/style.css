@@ -546,6 +546,7 @@ html[data-theme="lavender"] .iv-chip.on { color: #ffffff; }
   color: var(--accent-2); background: rgba(127,127,127,0.16); border: 1px solid rgba(127,127,127,0.3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mi-val.good { color: var(--ok, #3ddc97); background: rgba(61,220,151,0.14); border-color: rgba(61,220,151,0.42); }
 .mi-val.bad { color: var(--danger); background: rgba(254,79,95,0.12); border-color: rgba(254,79,95,0.42); }
+.mi-val.dim { color: var(--dim); background: transparent; border-color: rgba(128,128,128,0.25); opacity: 0.6; }
 .mi-val.accent { color: #fff; background: var(--accent); border-color: transparent; }
 
 #confirm { z-index: 70; }                                  /* a confirm box shows above the K-10 mail screen it was opened from */

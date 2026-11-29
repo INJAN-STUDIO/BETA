@@ -119,18 +119,19 @@
     };
     sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
   }
-  function setupMessage(info, alt) {
+  function setupMessage(info, alt, noTools) {
     const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } } };
     const setup = { model: info.model, systemInstruction: { parts: [{ text: info.system }] },
                     inputAudioTranscription: {}, outputAudioTranscription: {} };
+    if (!noTools) setup.tools = [{ googleSearch: {} }];      // the prompt says: only search when the user asks
     if (alt) { setup.responseModalities = ['AUDIO']; setup.speechConfig = gen.speechConfig; } else { setup.generationConfig = gen; }
     return { setup };
   }
 
-  function connect(info, alt) {
+  function connect(info, alt, noTools) {
     const ws = new WebSocket(WS_URL + encodeURIComponent(info.token));
     L.ws = ws;
-    ws.onopen = () => ws.send(JSON.stringify(setupMessage(info, alt)));
+    ws.onopen = () => ws.send(JSON.stringify(setupMessage(info, alt, noTools)));
     ws.onmessage = async (ev) => {
       let txt = ev.data; if (typeof txt !== 'string') { try { txt = await ev.data.text(); } catch (e) { return; } }
       let msg; try { msg = JSON.parse(txt); } catch (e) { return; }
@@ -139,7 +140,9 @@
     ws.onerror = () => { /* onclose explains */ };
     ws.onclose = (ev) => {
       if (!L || L.ending) return;
-      if (!L.ready && !alt && !L.retried) { L.retried = true; connect(info, true); return; }       // try the other message layout once
+      if (!L.ready && L.tries < 3) {                                    // not started: try the other layout, then without search
+        L.tries++; connect(info, L.tries === 2, L.tries === 3); return;
+      }
       const why = L.ready ? 'The live conversation ended.' : "Couldn't start live voice" + (ev.reason ? ' (' + String(ev.reason).slice(0, 120) + ')' : '') + '.';
       toast(why, !L.ready); end(true);
     };
@@ -150,7 +153,7 @@
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast("This phone can't open the microphone here.", true); return; }
     show('live'); setOrb('connecting'); setStatus('Connecting…');
     L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false, discard: false,
-          inBuf: '', outBuf: '', turns: [], ending: false, retried: false, timer: null };
+          inBuf: '', outBuf: '', turns: [], ending: false, tries: 1, timer: null };
     let info;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;

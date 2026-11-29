@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.0"
+APP_VERSION = "6.1"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1019,6 +1019,8 @@ def live_token():
     system = (prompt[:6000] + "\n\nYou are now in a LIVE VOICE conversation. Speak naturally and briefly, like a person on a call: "
               "short sentences, no lists, no markdown, no reading out links or code. You cannot use tools or make files in this mode; "
               "if they want something made (a picture, a file, a video), say they should ask in the normal chat. "
+              "You have a Google Search tool: use it ONLY when the user clearly asks you to look something up or search online "
+              "(for example 'search for', 'look up', 'check online', 'what's the latest on'). Never search on your own; answer other questions from what you know. "
               + ("Refer to the user as " + user["name"] + "." if user.get("name") else ""))
     return jsonify(token=token, model=LIVE_MODEL, system=system, voices=LIVE_VOICES, voice="Kore", max_seconds=14 * 60)
 

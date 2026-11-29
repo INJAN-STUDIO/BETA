@@ -1,3 +1,6 @@
+## 6.1 - Live voice can search the web (only when asked); Termux "not running" chip is dim, not red
+Live setup now includes Google Search; the prompt tells it to use it only on request. If Google rejects the tool, the app retries without it.
+
 ## 6.0 - Reply alerts on by default, lighter Groq requests
 App (needs the 5.5+ APK): the first time it opens, it asks Android for notification permission and registers the phone, unless the person already
 chose on/off in the menu (that choice is remembered and never overridden). Groq: the long "Previews / Voice-overs / Videos" prompt sections are left out

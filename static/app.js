@@ -1720,7 +1720,7 @@ async function refreshTermuxMenu() {
     const s = await api('/api/term/status');
     if (!s.enabled) { item.classList.add('hidden'); return; }
     item.classList.remove('hidden');
-    menuRow('m-termux-text', 'Termux', s.connected ? 'connected' : 'not running', s.connected ? 'good' : 'bad');
+    menuRow('m-termux-text', 'Termux', s.connected ? 'connected' : 'not running', s.connected ? 'good' : 'dim');
   } catch (e) { item.classList.add('hidden'); }
 }
 $('m-termux').addEventListener('click', refreshTermuxMenu);
