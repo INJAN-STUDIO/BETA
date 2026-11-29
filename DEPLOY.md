@@ -1,3 +1,8 @@
+## 5.6 - Live voice chat (experiment)
+Menu > "Live voice chat (experiment)". Server makes a short-lived Google token (`/api/live/token`, counts as one message); the phone then
+talks to Gemini Live directly. What was said is saved into the chat as text (`/api/live/save`). Model is `LIVE_MODEL` (default
+`models/gemini-3.8-live`) - change it on Render if Google renames it. Web-only change: no new APK needed. Not yet tried against real Google.
+
 # B.E.T.A. 5.5 - NEW APK NEEDED (once)
 
 - The invite Share button now opens Android's normal share sheet (WhatsApp, Bluetooth, copy, SMS ...). That part is native, so run

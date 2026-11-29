@@ -1,0 +1,159 @@
+'use strict';
+/* B.E.T.A. Live voice conversation (experiment). The phone talks to Google's Gemini Live directly using a short-lived token
+   made by the server. Uses helpers from app.js ($, api, toast, show, hide, addMessage). */
+(function () {
+  const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
+  let L = null;      // the running conversation, or null
+
+  const setStatus = (t) => { const e = $('live-status'); if (e) e.textContent = t; };
+  const setOrb = (cls) => { const e = $('live-orb'); if (e) e.className = 'live-orb ' + (cls || ''); };
+
+  function b64FromBytes(bytes) {
+    let s = ''; const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    return btoa(s);
+  }
+  function downsample(f32, from, to) {
+    if (from === to) return f32;
+    const ratio = from / to, n = Math.floor(f32.length / ratio), out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i * ratio), b = Math.min(f32.length, Math.floor((i + 1) * ratio));
+      let sum = 0; for (let j = a; j < b; j++) sum += f32[j];
+      out[i] = sum / Math.max(1, b - a);
+    }
+    return out;
+  }
+  function pcm16(f32) {
+    const o = new Int16Array(f32.length);
+    for (let i = 0; i < f32.length; i++) { const v = Math.max(-1, Math.min(1, f32[i])); o[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    return new Uint8Array(o.buffer);
+  }
+
+  function playChunk(b64) {
+    if (!L || !L.ctx) return;
+    const bin = atob(b64), n = bin.length >> 1, buf = L.ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 0x8000) v -= 0x10000; ch[i] = v / 0x8000; }
+    const src = L.ctx.createBufferSource(); src.buffer = buf; src.connect(L.ctx.destination);
+    const now = L.ctx.currentTime; if (L.playAt < now + 0.03) L.playAt = now + 0.03;
+    src.start(L.playAt); L.playAt += buf.duration; L.sources.push(src);
+    src.onended = () => { L && (L.sources = L.sources.filter((x) => x !== src)); };
+    setOrb('speaking'); setStatus('B.E.T.A. is talking…');
+  }
+  function stopPlayback() {
+    if (!L) return;
+    L.sources.forEach((s) => { try { s.stop(); } catch (e) { /* already ended */ } });
+    L.sources = []; L.playAt = 0;
+  }
+
+  function flushUser() { if (L.inBuf.trim()) L.turns.push({ role: 'user', text: L.inBuf.trim() }); L.inBuf = ''; }
+  function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: L.outBuf.trim() }); L.outBuf = ''; }
+
+  function onServer(msg) {
+    if (msg.setupComplete) { L.ready = true; startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
+    if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
+    const sc = msg.serverContent; if (!sc) return;
+    if (sc.interrupted) { stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
+    if (sc.inputTranscription && sc.inputTranscription.text) { if (L.outBuf) flushBeta(); L.inBuf += sc.inputTranscription.text; }
+    if (sc.outputTranscription && sc.outputTranscription.text) { if (L.inBuf) flushUser(); L.outBuf += sc.outputTranscription.text; }
+    const parts = sc.modelTurn && sc.modelTurn.parts;
+    if (parts) parts.forEach((p) => { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
+    if (sc.turnComplete) {
+      flushUser(); flushBeta();
+      const wait = Math.max(0, (L.playAt - (L.ctx ? L.ctx.currentTime : 0)) * 1000);
+      setTimeout(() => { if (L && L.sources.length === 0) { setOrb('listening'); setStatus('Listening… just talk'); } }, wait + 150);
+    }
+  }
+
+  async function startMic() {
+    try {
+      L.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      toast('Microphone permission was not given. Allow it in the phone settings for B.E.T.A.', true); end(true); return;
+    }
+    if (!L) { return; }
+    const src = L.ctx.createMediaStreamSource(L.stream);
+    const proc = L.ctx.createScriptProcessor(4096, 1, 1);
+    proc.onaudioprocess = (ev) => {
+      if (!L || !L.ready || L.muted || !L.ws || L.ws.readyState !== 1) return;
+      const data = pcm16(downsample(ev.inputBuffer.getChannelData(0), L.ctx.sampleRate, 16000));
+      L.ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64FromBytes(data), mimeType: 'audio/pcm;rate=16000' } } }));
+    };
+    const mute = L.ctx.createGain(); mute.gain.value = 0;      // keeps the processor running without echoing the mic
+    src.connect(proc); proc.connect(mute); mute.connect(L.ctx.destination);
+    L.proc = proc; L.src = src;
+  }
+
+  function setupMessage(info, alt) {
+    const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: info.voice || 'Kore' } } } };
+    const setup = { model: info.model, systemInstruction: { parts: [{ text: info.system }] },
+                    inputAudioTranscription: {}, outputAudioTranscription: {} };
+    if (alt) { setup.responseModalities = ['AUDIO']; setup.speechConfig = gen.speechConfig; } else { setup.generationConfig = gen; }
+    return { setup };
+  }
+
+  function connect(info, alt) {
+    const ws = new WebSocket(WS_URL + encodeURIComponent(info.token));
+    L.ws = ws;
+    ws.onopen = () => ws.send(JSON.stringify(setupMessage(info, alt)));
+    ws.onmessage = async (ev) => {
+      let txt = ev.data; if (typeof txt !== 'string') { try { txt = await ev.data.text(); } catch (e) { return; } }
+      let msg; try { msg = JSON.parse(txt); } catch (e) { return; }
+      if (L) onServer(msg);
+    };
+    ws.onerror = () => { /* onclose explains */ };
+    ws.onclose = (ev) => {
+      if (!L || L.ending) return;
+      if (!L.ready && !alt && !L.retried) { L.retried = true; connect(info, true); return; }       // try the other message layout once
+      const why = L.ready ? 'The live conversation ended.' : "Couldn't start live voice" + (ev.reason ? ' (' + String(ev.reason).slice(0, 120) + ')' : '') + '.';
+      toast(why, !L.ready); end(true);
+    };
+  }
+
+  async function start() {
+    if (L) return;
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast("This phone can't open the microphone here.", true); return; }
+    show('live'); setOrb('connecting'); setStatus('Connecting…');
+    L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false,
+          inBuf: '', outBuf: '', turns: [], ending: false, retried: false, timer: null };
+    let info;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      L.ctx = new AC(); if (L.ctx.resume) await L.ctx.resume();
+      info = await api('/api/live/token', { method: 'POST', body: {} });
+    } catch (e) { toast((e && e.message) || "Couldn't start live voice.", true); end(true); return; }
+    if (!L) return;
+    L.timer = setTimeout(() => { toast('Live conversation time is up.'); end(); }, ((info.max_seconds || 840) * 1000));
+    connect(info, false);
+  }
+
+  async function end(silent) {
+    if (!L) return;
+    const cur = L; L = null; cur.ending = true;
+    try { clearTimeout(cur.timer); } catch (e) { /* none */ }
+    try { cur.ws && cur.ws.readyState <= 1 && cur.ws.close(); } catch (e) { /* closed */ }
+    try { cur.proc && cur.proc.disconnect(); cur.src && cur.src.disconnect(); } catch (e) { /* ignore */ }
+    try { cur.stream && cur.stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+    cur.sources.forEach((s) => { try { s.stop(); } catch (e) { /* ignore */ } });
+    try { cur.ctx && cur.ctx.close(); } catch (e) { /* ignore */ }
+    L = cur; flushUser(); flushBeta(); L = null;
+    hide('live');
+    if (cur.turns.length) {
+      try {
+        await api('/api/live/save', { method: 'POST', body: { turns: cur.turns } });
+        cur.turns.forEach((t, i) => addMessage(t.role, (i === 0 ? '🎙 ' : '') + t.text, false));
+      } catch (e) { if (!silent) toast("The conversation couldn't be saved to the chat.", true); }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const open = $('m-live'); if (!open) return;
+    open.addEventListener('click', () => { hide('menu'); start(); });
+    $('live-end').addEventListener('click', () => end());
+    $('live-mute').addEventListener('click', () => {
+      if (!L) return; L.muted = !L.muted;
+      $('live-mute').textContent = L.muted ? 'Unmute' : 'Mute';
+      if (L.muted) { setOrb('muted'); setStatus('Muted'); } else { setOrb('listening'); setStatus('Listening… just talk'); }
+    });
+  });
+  window.__betaLive = { start, end, get state() { return L; } };
+})();

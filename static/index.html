@@ -123,6 +123,7 @@
 
     <div class="menu-h">Voice, sound and alerts</div>
     <button class="sheet-item" id="m-voice"><span id="m-voice-icon" data-icon="speaker"></span><span class="mi" id="m-voice-text">Read replies aloud</span></button>
+    <button class="sheet-item" id="m-live"><span data-icon="mic"></span><span class="mi">Live voice chat (experiment)</span></button>
     <button class="sheet-item" id="m-voicepick"><span data-icon="speaker"></span><span class="mi" id="m-voicepick-text">Voice</span></button>
     <button class="sheet-item" id="m-notify"><span id="m-notify-icon" data-icon="bell-off"></span><span class="mi" id="m-notify-text">Notify me when a reply is ready</span></button>
     <button class="sheet-item" id="m-sound"><span data-icon="wave"></span><span class="mi" id="m-sound-text">Sound effects</span></button>
@@ -167,6 +168,19 @@
     <div class="sheet-title">Theme</div>
     <div id="themes-body" class="sheet-scroll"></div>
     <button class="sheet-close" id="themes-close">Close</button>
+  </div>
+</div>
+
+<!-- Live voice conversation -->
+<div id="live" class="overlay hidden">
+  <div class="sheet live-sheet">
+    <div class="sheet-title">Live voice</div>
+    <div id="live-orb" class="live-orb connecting"></div>
+    <div id="live-status" class="sheet-text live-status">Connecting…</div>
+    <div class="tc-actions" style="margin:14px 0 4px">
+      <button class="fc-btn" id="live-mute">Mute</button>
+      <button class="fc-btn danger" id="live-end">End</button>
+    </div>
   </div>
 </div>
 
@@ -297,5 +311,6 @@
 <div id="toast" class="toast hidden"></div>
 
 <script src="/static/app.js?v=__V__"></script>
+<script src="/static/live.js?v=__V__"></script>
 </body>
 </html>

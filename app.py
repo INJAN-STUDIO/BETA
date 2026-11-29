@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "5.5"
+APP_VERSION = "5.6"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -579,10 +579,11 @@ def _security_headers(resp):
     # This still never leaks more than the site's own address, and never to anyone but YouTube.
     resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    resp.headers["Permissions-Policy"] = "microphone=(self)"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; media-src 'self' blob: data:; "
         "frame-src 'self' https://www.youtube-nocookie.com; style-src 'self' 'unsafe-inline'; "
-        "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        "script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
     if request.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
@@ -959,6 +960,97 @@ def voice_pref():
             return jsonify(error="That voice isn't available."), 400
         store.set("voice_pref", v)
     return jsonify(voice=_saved_voice(), default=tts_edge.DEFAULT_VOICE, voices=tts_edge.VOICE_LIST)
+
+
+# ---------------------------------------------------------------------------
+# Live voice conversation (Gemini Live). The phone talks to Google directly with a short-lived token made here,
+# so the real API key never leaves the server. What was said is saved into the chat afterwards as text.
+# ---------------------------------------------------------------------------
+LIVE_MODEL = os.environ.get("LIVE_MODEL", "models/gemini-3.8-live").strip() or "models/gemini-3.8-live"
+LIVE_VOICES = ["Kore", "Puck", "Charon", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr"]
+LIVE_MAX_SAVE = 60
+
+
+def _live_key(uid):
+    own = accounts.get_own_key(uid) if uid != accounts.OWNER_ID else None
+    return own or os.environ.get("GEMINI_API_KEY", "").strip()
+
+
+@app.route("/api/live/token", methods=["POST"])
+def live_token():
+    uid = _uid()
+    if not accounts.can_send(uid):
+        return jsonify(error="You've used today's allowance. It resets tomorrow - or add your own free key in the menu to keep going.",
+                       allowance=accounts.allowance(uid)), 429
+    key = _live_key(uid)
+    if not key:
+        return jsonify(error="No Gemini key is set up on the server."), 503
+    now = time.time()
+    def iso(t):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+    payload = {"uses": 1, "expireTime": iso(now + 20 * 60), "newSessionExpireTime": iso(now + 90)}
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        code = e.code
+        msg = "Google refused to start a live conversation (error %d)." % code
+        if code in (401, 403):
+            msg = "Google didn't accept the Gemini key for live voice. Live may need a different key or isn't available for it yet."
+        elif code == 429:
+            msg = "Google's free limit for live voice is used up for now. Try again in a little while."
+        return jsonify(error=msg), 502
+    except Exception:
+        return jsonify(error="Couldn't reach Google to start live voice. Check the connection and try again."), 502
+    token = data.get("name") or (data.get("token") or {}).get("name") if isinstance(data, dict) else None
+    if not token:
+        return jsonify(error="Google didn't return a live voice token."), 502
+    accounts.consume(uid)
+    try:
+        import beta_agent
+        prompt = beta_agent.prompt_for(uid)
+    except Exception:
+        prompt = "You are B.E.T.A, a friendly personal AI companion."
+    user = accounts.get_user(uid) or {}
+    system = (prompt[:6000] + "\n\nYou are now in a LIVE VOICE conversation. Speak naturally and briefly, like a person on a call: "
+              "short sentences, no lists, no markdown, no reading out links or code. You cannot use tools or make files in this mode; "
+              "if they want something made (a picture, a file, a video), say they should ask in the normal chat. "
+              + ("Refer to the user as " + user["name"] + "." if user.get("name") else ""))
+    return jsonify(token=token, model=LIVE_MODEL, system=system, voices=LIVE_VOICES, voice="Kore", max_seconds=14 * 60)
+
+
+@app.route("/api/live/save", methods=["POST"])
+def live_save():
+    uid = _uid()
+    body = request.get_json(silent=True) or {}
+    turns = []
+    for t in (body.get("turns") or [])[:LIVE_MAX_SAVE]:
+        if not isinstance(t, dict):
+            continue
+        role = "assistant" if t.get("role") == "assistant" else "user"
+        text = str(t.get("text", "")).strip()[:4000]
+        if text:
+            turns.append({"role": role, "content": text})
+    if not turns:
+        return jsonify(saved=0)
+    if _active_job() is not None:
+        return jsonify(error="B.E.T.A. is busy with a chat message. Try again in a moment."), 409
+    userctx.set_uid(uid)
+    with RUN_LOCK:
+        agent = get_agent(uid)
+        turns[0]["content"] = "\U0001F399 (live voice) " + turns[0]["content"]
+        agent.messages.extend(turns)
+        try:
+            import beta_agent
+            beta_agent._save_memory(agent.messages)
+        except Exception as e:
+            print("[B.E.T.A.] live save failed:", repr(e))
+            return jsonify(error="Couldn't save the conversation to the chat."), 500
+    return jsonify(saved=len(turns))
 
 
 @app.route("/api/tts", methods=["POST"])

@@ -7,7 +7,7 @@
 //   - API calls are never touched: chat data is always live.
 var V = new URL(self.location.href).searchParams.get('v') || '0';
 var CACHE = 'beta-shell-' + V;
-var SHELL = ['/', '/static/style.css?v=' + V, '/static/themes.css?v=' + V, '/static/theme-init.js?v=' + V, '/static/app.js?v=' + V,
+var SHELL = ['/', '/static/style.css?v=' + V, '/static/themes.css?v=' + V, '/static/theme-init.js?v=' + V, '/static/app.js?v=' + V, '/static/live.js?v=' + V,
              '/static/logo.jpg', '/static/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', function (e) {
