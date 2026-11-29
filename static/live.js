@@ -97,8 +97,18 @@
     L.proc = proc; L.src = src;
   }
 
+  function pickedVoice(info) {
+    let v = ''; try { v = localStorage.getItem('beta_live_voice') || ''; } catch (e) { /* storage off */ }
+    return (info.voices || []).indexOf(v) >= 0 ? v : (info.voice || 'Kore');
+  }
+  function fillVoices(info) {
+    const sel = $('live-voice'); if (!sel || sel.options.length) return;
+    (info.voices || []).forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+    sel.value = pickedVoice(info);
+    sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
+  }
   function setupMessage(info, alt) {
-    const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: info.voice || 'Kore' } } } };
+    const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } } };
     const setup = { model: info.model, systemInstruction: { parts: [{ text: info.system }] },
                     inputAudioTranscription: {}, outputAudioTranscription: {} };
     if (alt) { setup.responseModalities = ['AUDIO']; setup.speechConfig = gen.speechConfig; } else { setup.generationConfig = gen; }
@@ -136,6 +146,7 @@
       info = await api('/api/live/token', { method: 'POST', body: {} });
     } catch (e) { toast((e && e.message) || "Couldn't start live voice.", true); end(true); return; }
     if (!L) return;
+    fillVoices(info);
     L.timer = setTimeout(() => { toast('Live conversation time is up.'); end(); }, ((info.max_seconds || 840) * 1000));
     connect(info, false);
   }
