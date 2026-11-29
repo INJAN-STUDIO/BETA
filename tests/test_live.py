@@ -65,4 +65,13 @@ check("preview gives a wav", r.status_code == 200 and r.data[:4] == b"RIFF" and 
 check("preview asks for that voice", calls[0]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Puck")
 c.post("/api/live/preview", json={"voice": "Puck"}, headers=H); check("sample is made once", len(calls) == 1)
 check("unknown voice refused", c.post("/api/live/preview", json={"voice": "../x"}, headers=H).status_code == 400)
+os.environ["SERPER_API_KEY"] = "sk"
+def fake_serper(req, timeout=0):
+    seen["serper"] = (req.full_url, req.get_header("X-api-key"), json.loads(req.data))
+    return FakeResp({"organic": [{"title": "Doomsday", "date": "Nov 2026", "snippet": "Opens Dec 18, 2026"}]})
+appmod.urllib.request.urlopen = fake_serper
+r = c.post("/api/live/search", json={"query": "avengers doomsday release date"}, headers=H)
+check("search gives dated results", r.status_code == 200 and "Dec 18, 2026" in r.get_json()["output"] and "Nov 2026" in r.get_json()["output"], r.data)
+check("search uses serper with the key", seen["serper"][0].startswith("https://google.serper.dev") and seen["serper"][1] == "sk")
+check("empty search refused", c.post("/api/live/search", json={"query": " "}, headers=H).status_code == 400)
 print("%d passed, %d failed" % (ok, fail)); sys.exit(1 if fail else 0)

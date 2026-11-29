@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.5"
+APP_VERSION = "6.6"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1019,11 +1019,11 @@ def live_token():
     system = (prompt[:6000] + "\n\nYou are now in a LIVE VOICE conversation. Speak naturally and briefly, like a person on a call: "
               "short sentences, no lists, no markdown, no reading out links or code. You cannot make files, pictures or videos in this mode (your only tool is web search, described below); "
               "if they want something made (a picture, a file, a video), say they should ask in the normal chat. "
-              "You have a Google Search tool: use it ONLY when the user clearly asks you to look something up or search online "
+              "You have a web_search tool: use it ONLY when the user clearly asks you to look something up or search online "
               "(for example 'search for', 'look up', 'check online', 'what's the latest on', or when they ask if you can go online). "
               "Never search on your own; answer other questions from what you know. "
               "Today's date is " + time.strftime("%A, %d %B %Y", time.gmtime()) + ". Your own knowledge is out of date, so when you search, "
-              "say what the search found and rely on it, not on memory; if the results are unclear or only show old dates, say so instead of guessing. "
+              "say what the search found and rely on it, not on memory (results show dates; prefer the newest); if the results are unclear or only show old dates, say so instead of guessing. "
               "Never say you searched unless you actually used the search tool. "
               + ("Refer to the user as " + user["name"] + "." if user.get("name") else ""))
     return jsonify(token=token, model=LIVE_MODEL, system=system, voices=LIVE_VOICES, voice="Kore", max_seconds=14 * 60)
@@ -1057,6 +1057,43 @@ def live_save():
             print("[B.E.T.A.] live save failed:", repr(e))
             return jsonify(error="Couldn't save the conversation to the chat."), 500
     return jsonify(saved=len(turns))
+
+
+def _serper_key():
+    key = os.environ.get("SERPER_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        import agent_core as ac
+        with open(os.path.join(ac.MEMORY_DIR, "config.json")) as f:
+            return str(json.load(f).get("serper_api_key", "")).strip()
+    except Exception:
+        return ""
+
+
+@app.route("/api/live/search", methods=["POST"])
+def live_search():
+    """Web search for the live voice chat (Google's own search tool isn't free for live voice, so B.E.T.A. looks it up itself)."""
+    query = str((request.get_json(silent=True) or {}).get("query", "")).strip()[:300]
+    if not query:
+        return jsonify(error="Nothing to search for."), 400
+    key = _serper_key()
+    if not key:
+        return jsonify(output="Web search isn't set up on the server (no search key), so tell the user you can't search right now."), 200
+    req = urllib.request.Request("https://google.serper.dev/search", data=json.dumps({"q": query, "num": 6}).encode("utf-8"),
+                                 headers={"X-API-KEY": key, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            data = json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return jsonify(output="The search failed. Tell the user you couldn't reach the web just now."), 200
+    lines = []
+    box = data.get("answerBox") or {}
+    if box:
+        lines.append("Direct answer: " + " ".join(str(box.get(k, "")) for k in ("title", "answer", "snippet") if box.get(k)))
+    for r in (data.get("organic") or [])[:5]:
+        lines.append("- %s%s: %s" % (r.get("title", ""), (" (" + r["date"] + ")") if r.get("date") else "", r.get("snippet", "")))
+    return jsonify(output="\n".join(lines)[:3500] or "No results found.")
 
 
 LIVE_PREVIEW_MODEL = os.environ.get("LIVE_PREVIEW_MODEL", "gemini-2.5-flash-preview-tts").strip()

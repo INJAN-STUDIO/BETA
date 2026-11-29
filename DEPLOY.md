@@ -1,3 +1,7 @@
+## 6.6 - Live voice search is B.E.T.A.'s own tool (Serper, same key as the chat's web_search)
+Google's built-in search tool is refused for free live voice ("exceeded your quota"), so live voice now declares a `web_search` function and the page
+asks `/api/live/search` (uses SERPER_API_KEY). If Google refuses even that, live connects without search and shows why.
+
 ## 6.5 - Live search: tries two spellings of the Google Search tool, then none; shows Google's exact reason if it is refused
 
 ## 6.4 - Live prompt no longer says "no tools" (it contradicted the search tool); a notice shows if live had to start without search

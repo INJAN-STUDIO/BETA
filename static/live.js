@@ -49,20 +49,35 @@
   function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: (L.searched ? '🔎 ' : '') + L.outBuf.trim() }); L.outBuf = ''; L.searched = false; }
 
   function onServer(msg) {
-    if (msg.setupComplete) { L.ready = true; if (L.tries === 2) toast("Connected without web search. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
+    if (msg.setupComplete) { L.ready = true; if (L.tries === 1) toast("Connected without web search. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
     if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
+    if (msg.toolCall && msg.toolCall.functionCalls) { runTools(msg.toolCall.functionCalls); return; }
     const sc = msg.serverContent; if (!sc) return;
     if (sc.interrupted) { L.discard = false; stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
     if (sc.inputTranscription && sc.inputTranscription.text) { if (L.outBuf) flushBeta(); L.inBuf += sc.inputTranscription.text; }
     if (sc.outputTranscription && sc.outputTranscription.text) { if (L.inBuf) flushUser(); L.outBuf += sc.outputTranscription.text; }
-    if (sc.groundingMetadata) { L.searched = true; setStatus('🔎 Searched the web'); }
-    const parts = sc.modelTurn && sc.modelTurn.parts;
+        const parts = sc.modelTurn && sc.modelTurn.parts;
     if (parts) parts.forEach((p) => { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
     if (sc.turnComplete) {
       L.discard = false; flushUser(); flushBeta();
       const wait = Math.max(0, (L.playAt - (L.ctx ? L.ctx.currentTime : 0)) * 1000);
       setTimeout(() => { if (L && L.sources.length === 0) { setOrb('listening'); setStatus('Listening… just talk'); } }, wait + 150);
     }
+  }
+
+  async function runTools(calls) {
+    const ws = L && L.ws, out = [];
+    L.searched = true; setStatus('🔎 Searching the web…'); setOrb('connecting');
+    for (const c of calls) {
+      let output = 'No result.';
+      if (c.name === 'web_search') {
+        try { output = (await api('/api/live/search', { method: 'POST', body: { query: String((c.args && c.args.query) || '') } })).output; }
+        catch (e) { output = 'The search failed. Tell the user you could not reach the web just now.'; }
+      }
+      out.push({ id: c.id, name: c.name, response: { output } });
+    }
+    if (L && L.ws === ws && ws.readyState === 1) ws.send(JSON.stringify({ toolResponse: { functionResponses: out } }));
+    if (L) { setStatus('🔎 Searched the web'); }
   }
 
   async function startMic() {
@@ -120,8 +135,10 @@
     };
     sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
   }
-  // Attempts, in order: web search spelled one way, then the other way, then no search at all.
-  const TOOL_TRIES = [[{ googleSearch: {} }], [{ google_search: {} }], null];
+  // Web search is B.E.T.A.'s own tool (the server looks it up); if Google refuses even that, it connects without search.
+  const SEARCH_TOOL = [{ functionDeclarations: [{ name: 'web_search', description: 'Search the web. Use ONLY when the user asks you to look something up or search online.',
+  parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'what to search for' } }, required: ['query'] } }] }];
+  const TOOL_TRIES = [SEARCH_TOOL, null];
   function setupMessage(info, n) {
     const tools = TOOL_TRIES[n];
     const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } } };
