@@ -1,3 +1,5 @@
+## 6.2 - Live token allows 4 starts (the app's retry after a rejected setup was using up a 1-use token)
+
 ## 6.1 - Live voice can search the web (only when asked); Termux "not running" chip is dim, not red
 Live setup now includes Google Search; the prompt tells it to use it only on request. If Google rejects the tool, the app retries without it.
 

@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.1"
+APP_VERSION = "6.2"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -988,7 +988,7 @@ def live_token():
     now = time.time()
     def iso(t):
         return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
-    payload = {"uses": 1, "expireTime": iso(now + 20 * 60), "newSessionExpireTime": iso(now + 90)}
+    payload = {"uses": 4, "expireTime": iso(now + 20 * 60), "newSessionExpireTime": iso(now + 90)}
     req = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
         data=json.dumps(payload).encode("utf-8"),

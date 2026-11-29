@@ -30,7 +30,7 @@ appmod.urllib.request.urlopen = fake_open
 r = c.post("/api/live/token", json={}, headers=H); j = r.get_json()
 check("token ok", r.status_code == 200 and j.get("token") == "auth_tokens/abc123", r.data)
 check("asks Google's token endpoint with the key in a header", seen.get("url", "").endswith("/v1beta/auth_tokens") and seen.get("key", "").startswith("AIza"), seen)
-check("one use, short life", seen["body"].get("uses") == 1 and "expireTime" in seen["body"] and "newSessionExpireTime" in seen["body"], seen["body"])
+check("a few uses (retries share it), short life", seen["body"].get("uses") == 4 and "expireTime" in seen["body"] and "newSessionExpireTime" in seen["body"], seen["body"])
 check("model + system sent, real key never returned", j.get("model", "").startswith("models/") and "You are B.E.T.A" in j.get("system", "") and "AIza" not in r.get_data(as_text=True), j.keys())
 check("CSP lets the page reach Google's live socket", "wss://generativelanguage.googleapis.com" in r.headers.get("Content-Security-Policy", "") or
       "wss://generativelanguage.googleapis.com" in c.get("/").headers.get("Content-Security-Policy", ""))
