@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.2"
+APP_VERSION = "6.3"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1020,7 +1020,11 @@ def live_token():
               "short sentences, no lists, no markdown, no reading out links or code. You cannot use tools or make files in this mode; "
               "if they want something made (a picture, a file, a video), say they should ask in the normal chat. "
               "You have a Google Search tool: use it ONLY when the user clearly asks you to look something up or search online "
-              "(for example 'search for', 'look up', 'check online', 'what's the latest on'). Never search on your own; answer other questions from what you know. "
+              "(for example 'search for', 'look up', 'check online', 'what's the latest on', or when they ask if you can go online). "
+              "Never search on your own; answer other questions from what you know. "
+              "Today's date is " + time.strftime("%A, %d %B %Y", time.gmtime()) + ". Your own knowledge is out of date, so when you search, "
+              "say what the search found and rely on it, not on memory; if the results are unclear or only show old dates, say so instead of guessing. "
+              "Never say you searched unless you actually used the search tool. "
               + ("Refer to the user as " + user["name"] + "." if user.get("name") else ""))
     return jsonify(token=token, model=LIVE_MODEL, system=system, voices=LIVE_VOICES, voice="Kore", max_seconds=14 * 60)
 

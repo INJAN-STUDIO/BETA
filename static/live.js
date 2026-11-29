@@ -46,7 +46,7 @@
   }
 
   function flushUser() { if (L.inBuf.trim()) L.turns.push({ role: 'user', text: L.inBuf.trim() }); L.inBuf = ''; }
-  function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: L.outBuf.trim() }); L.outBuf = ''; }
+  function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: (L.searched ? '🔎 ' : '') + L.outBuf.trim() }); L.outBuf = ''; L.searched = false; }
 
   function onServer(msg) {
     if (msg.setupComplete) { L.ready = true; startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
@@ -55,6 +55,7 @@
     if (sc.interrupted) { L.discard = false; stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
     if (sc.inputTranscription && sc.inputTranscription.text) { if (L.outBuf) flushBeta(); L.inBuf += sc.inputTranscription.text; }
     if (sc.outputTranscription && sc.outputTranscription.text) { if (L.inBuf) flushUser(); L.outBuf += sc.outputTranscription.text; }
+    if (sc.groundingMetadata) { L.searched = true; setStatus('🔎 Searched the web'); }
     const parts = sc.modelTurn && sc.modelTurn.parts;
     if (parts) parts.forEach((p) => { if (p.inlineData && p.inlineData.data) playChunk(p.inlineData.data); });
     if (sc.turnComplete) {
@@ -152,7 +153,7 @@
     if (L) return;
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast("This phone can't open the microphone here.", true); return; }
     show('live'); setOrb('connecting'); setStatus('Connecting…');
-    L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false, discard: false,
+    L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false, discard: false, searched: false,
           inBuf: '', outBuf: '', turns: [], ending: false, tries: 1, timer: null };
     let info;
     try {
