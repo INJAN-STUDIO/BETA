@@ -1,3 +1,5 @@
+## 6.4 - Live prompt no longer says "no tools" (it contradicted the search tool); a notice shows if live had to start without search
+
 ## 6.3 - Live voice knows today's date, must rely on search results, and a 🔎 marks answers that really used web search
 
 ## 6.2 - Live token allows 4 starts (the app's retry after a rejected setup was using up a 1-use token)

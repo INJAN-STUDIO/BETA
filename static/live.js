@@ -49,7 +49,7 @@
   function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: (L.searched ? '🔎 ' : '') + L.outBuf.trim() }); L.outBuf = ''; L.searched = false; }
 
   function onServer(msg) {
-    if (msg.setupComplete) { L.ready = true; startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
+    if (msg.setupComplete) { L.ready = true; if (L.tries === 3) toast("Connected, but Google didn't accept web search for live voice, so search is off this time.", true); startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
     if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
     const sc = msg.serverContent; if (!sc) return;
     if (sc.interrupted) { L.discard = false; stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
@@ -122,7 +122,8 @@
   }
   function setupMessage(info, alt, noTools) {
     const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } } };
-    const setup = { model: info.model, systemInstruction: { parts: [{ text: info.system }] },
+    const sys = noTools ? info.system + '\n\nWeb search is NOT available in this conversation. If asked to search, say so plainly and suggest the normal chat.' : info.system;
+    const setup = { model: info.model, systemInstruction: { parts: [{ text: sys }] },
                     inputAudioTranscription: {}, outputAudioTranscription: {} };
     if (!noTools) setup.tools = [{ googleSearch: {} }];      // the prompt says: only search when the user asks
     if (alt) { setup.responseModalities = ['AUDIO']; setup.speechConfig = gen.speechConfig; } else { setup.generationConfig = gen; }
