@@ -1,3 +1,5 @@
+## 6.5 - Live search: tries two spellings of the Google Search tool, then none; shows Google's exact reason if it is refused
+
 ## 6.4 - Live prompt no longer says "no tools" (it contradicted the search tool); a notice shows if live had to start without search
 
 ## 6.3 - Live voice knows today's date, must rely on search results, and a 🔎 marks answers that really used web search

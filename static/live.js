@@ -49,7 +49,7 @@
   function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: (L.searched ? '🔎 ' : '') + L.outBuf.trim() }); L.outBuf = ''; L.searched = false; }
 
   function onServer(msg) {
-    if (msg.setupComplete) { L.ready = true; if (L.tries === 3) toast("Connected, but Google didn't accept web search for live voice, so search is off this time.", true); startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
+    if (msg.setupComplete) { L.ready = true; if (L.tries === 2) toast("Connected without web search. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
     if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
     const sc = msg.serverContent; if (!sc) return;
     if (sc.interrupted) { L.discard = false; stopPlayback(); flushBeta(); setOrb('listening'); setStatus('Listening…'); }
@@ -120,20 +120,22 @@
     };
     sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
   }
-  function setupMessage(info, alt, noTools) {
+  // Attempts, in order: web search spelled one way, then the other way, then no search at all.
+  const TOOL_TRIES = [[{ googleSearch: {} }], [{ google_search: {} }], null];
+  function setupMessage(info, n) {
+    const tools = TOOL_TRIES[n];
     const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } } };
-    const sys = noTools ? info.system + '\n\nWeb search is NOT available in this conversation. If asked to search, say so plainly and suggest the normal chat.' : info.system;
-    const setup = { model: info.model, systemInstruction: { parts: [{ text: sys }] },
+    const sys = tools ? info.system : info.system + '\n\nWeb search is NOT available in this conversation. If asked to search, say so plainly and suggest the normal chat.';
+    const setup = { model: info.model, systemInstruction: { parts: [{ text: sys }] }, generationConfig: gen,
                     inputAudioTranscription: {}, outputAudioTranscription: {} };
-    if (!noTools) setup.tools = [{ googleSearch: {} }];      // the prompt says: only search when the user asks
-    if (alt) { setup.responseModalities = ['AUDIO']; setup.speechConfig = gen.speechConfig; } else { setup.generationConfig = gen; }
+    if (tools) setup.tools = tools;
     return { setup };
   }
 
-  function connect(info, alt, noTools) {
+  function connect(info, n) {
     const ws = new WebSocket(WS_URL + encodeURIComponent(info.token));
-    L.ws = ws;
-    ws.onopen = () => ws.send(JSON.stringify(setupMessage(info, alt, noTools)));
+    L.ws = ws; L.tries = n;
+    ws.onopen = () => ws.send(JSON.stringify(setupMessage(info, n)));
     ws.onmessage = async (ev) => {
       let txt = ev.data; if (typeof txt !== 'string') { try { txt = await ev.data.text(); } catch (e) { return; } }
       let msg; try { msg = JSON.parse(txt); } catch (e) { return; }
@@ -141,11 +143,10 @@
     };
     ws.onerror = () => { /* onclose explains */ };
     ws.onclose = (ev) => {
-      if (!L || L.ending) return;
-      if (!L.ready && L.tries < 3) {                                    // not started: try the other layout, then without search
-        L.tries++; connect(info, L.tries === 2, L.tries === 3); return;
-      }
-      const why = L.ready ? 'The live conversation ended.' : "Couldn't start live voice" + (ev.reason ? ' (' + String(ev.reason).slice(0, 120) + ')' : '') + '.';
+      if (!L || L.ending || L.ws !== ws) return;
+      const reason = String(ev.reason || ('code ' + ev.code)).slice(0, 200);
+      if (!L.ready && n < TOOL_TRIES.length - 1) { L.failures.push(reason); connect(info, n + 1); return; }
+      const why = L.ready ? 'The live conversation ended.' : "Couldn't start live voice (" + reason + ').';
       toast(why, !L.ready); end(true);
     };
   }
@@ -155,7 +156,7 @@
     if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast("This phone can't open the microphone here.", true); return; }
     show('live'); setOrb('connecting'); setStatus('Connecting…');
     L = { ws: null, ctx: null, stream: null, proc: null, src: null, sources: [], playAt: 0, ready: false, muted: false, discard: false, searched: false,
-          inBuf: '', outBuf: '', turns: [], ending: false, tries: 1, timer: null };
+          inBuf: '', outBuf: '', turns: [], ending: false, tries: 0, failures: [], timer: null };
     let info;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -165,7 +166,7 @@
     if (!L) return;
     fillVoices(info);
     L.timer = setTimeout(() => { toast('Live conversation time is up.'); end(); }, ((info.max_seconds || 840) * 1000));
-    connect(info, false);
+    connect(info, 0);
   }
 
   async function end(silent) {
