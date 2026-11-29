@@ -1,4 +1,4 @@
-## 5.11 - Reply alerts on by default, lighter Groq requests
+## 6.0 - Reply alerts on by default, lighter Groq requests
 App (needs the 5.5+ APK): the first time it opens, it asks Android for notification permission and registers the phone, unless the person already
 chose on/off in the menu (that choice is remembered and never overridden). Groq: the long "Previews / Voice-overs / Videos" prompt sections are left out
 unless the message is about them, and the tool list now counts against Groq's 8,000 tokens/minute, so fewer "rate limit" failures.
