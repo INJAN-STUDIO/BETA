@@ -1,3 +1,5 @@
+## 6.9 - Live voice picker is grouped Female / Male (Google's own gender list) and offers all 30 voices
+
 ## 6.8 - Live voice knows the text chat: the last ~16 turns of the conversation and the long-term memory facts go into its instructions
 
 ## 6.7 - Live voice hears better: mic captured at 16 kHz natively (no crude downsampling), browser noise-suppression/echo-cancel off (the mic is already muted while he talks), Nigerian-accent hint, shorter mute tail

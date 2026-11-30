@@ -113,13 +113,18 @@
     L.proc = proc; L.src = src;
   }
 
+  const FEMALE = ['Achernar','Aoede','Autonoe','Callirrhoe','Despina','Erinome','Gacrux','Kore','Laomedeia','Leda','Pulcherrima','Sulafat','Vindemiatrix','Zephyr'];
   function pickedVoice(info) {
     let v = ''; try { v = localStorage.getItem('beta_live_voice') || ''; } catch (e) { /* storage off */ }
     return (info.voices || []).indexOf(v) >= 0 ? v : (info.voice || 'Kore');
   }
   function fillVoices(info) {
     const sel = $('live-voice'); if (!sel || sel.options.length) return;
-    (info.voices || []).forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n; sel.appendChild(o); });
+    [['Female', true], ['Male', false]].forEach(([label, fem]) => {
+      const g = document.createElement('optgroup'); g.label = label;
+      (info.voices || []).filter((n) => (FEMALE.indexOf(n) >= 0) === fem).forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n + ' (' + label.toLowerCase() + ')'; g.appendChild(o); });
+      if (g.children.length) sel.appendChild(g);
+    });
     sel.value = pickedVoice(info);
     $('live-preview').onclick = async () => {
       const btn = $('live-preview'); btn.disabled = true; const old = btn.textContent; btn.textContent = '…';

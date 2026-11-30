@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.8"
+APP_VERSION = "6.9"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -967,7 +967,7 @@ def voice_pref():
 # so the real API key never leaves the server. What was said is saved into the chat afterwards as text.
 # ---------------------------------------------------------------------------
 LIVE_MODEL = os.environ.get("LIVE_MODEL", "models/gemini-3.8-live").strip() or "models/gemini-3.8-live"
-LIVE_VOICES = ["Kore", "Puck", "Charon", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr", "Achernar", "Algenib", "Callirrhoe", "Despina", "Enceladus", "Erinome", "Iapetus", "Umbriel", "Gacrux", "Sulafat", "Achird", "Sadachbia"]
+LIVE_VOICES = ["Kore", "Puck", "Charon", "Aoede", "Fenrir", "Leda", "Orus", "Zephyr", "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Autonoe", "Callirrhoe", "Despina", "Enceladus", "Erinome", "Gacrux", "Iapetus", "Laomedeia", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zubenelgenubi"]
 LIVE_MAX_SAVE = 60
 
 
