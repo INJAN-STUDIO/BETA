@@ -1,3 +1,5 @@
+## 7.1 - Changing the live voice during a call takes effect straight away (reconnects with the new voice and the conversation so far)
+
 ## 7.0 - Live voice can search freely and DO things
 New live tool `do_task`: the live voice hands a request to the normal B.E.T.A. (same pipeline as typing it: files, pictures, previews, memory...), results show in the chat
 and he tells you what happened. Searching no longer needs "search for": he searches when he is unsure or the question is about current facts.

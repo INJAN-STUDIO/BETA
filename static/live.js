@@ -49,7 +49,7 @@
   function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: (L.searched ? '🔎 ' : '') + L.outBuf.trim() }); L.outBuf = ''; L.searched = false; }
 
   function onServer(msg) {
-    if (msg.setupComplete) { L.ready = true; if (L.tries === 1) toast("Connected without web search. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
+    if (msg.setupComplete) { L.ready = true; if (L.tries === 1) toast("Connected without web search. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); if (!L.stream) startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
     if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
     if (msg.toolCall && msg.toolCall.functionCalls) { runTools(msg.toolCall.functionCalls); return; }
     const sc = msg.serverContent; if (!sc) return;
@@ -147,6 +147,27 @@
   }
 
   const FEMALE = ['Achernar','Aoede','Autonoe','Callirrhoe','Despina','Erinome','Gacrux','Kore','Laomedeia','Leda','Pulcherrima','Sulafat','Vindemiatrix','Zephyr'];
+  // Changing the voice during a call: Google can't swap voices mid-conversation, so reconnect with the new voice and hand the new
+  // connection what was said so far (a fresh token is made for it).
+  async function switchVoice(name) {
+    try { localStorage.setItem('beta_live_voice', name); } catch (e) { /* storage off */ }
+    if (!L || !L.ready) { toast('Voice changes the next time you start a live chat.'); return; }
+    const cur = L; cur.switching = true; cur.ready = false;
+    setStatus('Switching voice…'); setOrb('connecting'); stopPlayback();
+    flushUser(); flushBeta();
+    let info;
+    try {
+      info = await api('/api/live/token', { method: 'POST', body: {} });
+      if (!info || info.error) throw new Error((info && info.error) || "Couldn't switch the voice.");
+    } catch (e) { cur.switching = false; cur.ready = true; setOrb('listening'); setStatus('Listening… just talk'); toast((e && e.message) || "Couldn't switch the voice."); return; }
+    if (L !== cur) return;
+    const recent = cur.turns.slice(-12).map((t) => (t.role === 'user' ? 'User: ' : 'You: ') + t.text.replace(/^\u{1F50E} /u, '').slice(0, 400)).join('\n');
+    if (recent) info.system += '\n\nTHE LIVE CONVERSATION SO FAR (you were just talking with the user; the voice changed, so carry on naturally and do not greet again):\n' + recent;
+    const old = cur.ws; cur.ws = null; try { old && old.close(); } catch (e) { /* closed */ }
+    connect(info, 0);
+    cur.switching = false;
+  }
+
   function pickedVoice(info) {
     let v = ''; try { v = localStorage.getItem('beta_live_voice') || ''; } catch (e) { /* storage off */ }
     return (info.voices || []).indexOf(v) >= 0 ? v : (info.voice || 'Kore');
@@ -171,7 +192,7 @@
       } catch (e) { toast((e && e.message) || "Couldn't play the sample.", true); }
       finally { btn.disabled = false; btn.textContent = old; }
     };
-    sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
+    sel.onchange = () => switchVoice(sel.value);
   }
   // Web search is B.E.T.A.'s own tool (the server looks it up); if Google refuses even that, it connects without search.
   const SEARCH_TOOL = [{ functionDeclarations: [
@@ -197,7 +218,7 @@
     ws.onmessage = async (ev) => {
       let txt = ev.data; if (typeof txt !== 'string') { try { txt = await ev.data.text(); } catch (e) { return; } }
       let msg; try { msg = JSON.parse(txt); } catch (e) { return; }
-      if (L) onServer(msg);
+      if (L && L.ws === ws) onServer(msg);
     };
     ws.onerror = () => { /* onclose explains */ };
     ws.onclose = (ev) => {
