@@ -575,13 +575,15 @@ html[data-theme="lavender"] .iv-chip.on { color: #ffffff; }
 .live-status { min-height: 1.4em; }
 @keyframes livePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 
-/* v6.10: live voice compact mode - a small pill so the chat (pictures, files, approval cards) stays visible and tappable */
+/* v7.2: live voice compact mode - one tidy row above the message box so the chat (pictures, files, approval cards) stays visible and tappable */
 #live-expand { display: none; }
-#live.mini { background: transparent; pointer-events: none; align-items: flex-end; }
-#live.mini .live-sheet { pointer-events: auto; width: auto; max-width: 94vw; margin-bottom: calc(96px + env(safe-area-inset-bottom)); padding: 8px 12px; border: 1px solid rgba(51,170,253,0.51);
-  border-radius: 999px; display: flex; align-items: center; gap: 10px; }
-#live.mini .sheet-title, #live.mini label, #live.mini #live-talk, #live.mini #live-min { display: none; }
-#live.mini .live-orb { width: 30px; height: 30px; margin: 0; box-shadow: none; }
-#live.mini .live-status { margin: 0; min-height: 0; font-size: 13px; }
-#live.mini .tc-actions { margin: 0 !important; }
+#live.mini { background: transparent !important; pointer-events: none; align-items: flex-end; justify-content: center; }
+#live.mini .live-sheet { pointer-events: auto; width: auto; max-width: 96vw; margin-bottom: calc(110px + env(safe-area-inset-bottom)); padding: 6px 10px;
+  border: 1px solid rgba(51,170,253,0.51); border-radius: 999px; display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: nowrap; text-align: left; }
+#live.mini .live-sheet > * { flex: 0 0 auto; margin: 0 !important; }
+#live.mini .sheet-title, #live.mini label, #live.mini #live-talk, #live.mini #live-min, #live.mini #live-voice, #live.mini #live-preview { display: none !important; }
+#live.mini .live-orb { width: 26px; height: 26px; box-shadow: none; }
+#live.mini .live-status { min-height: 0; font-size: 12px; white-space: nowrap; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+#live.mini .tc-actions { display: flex; flex-direction: row; gap: 6px; }
+#live.mini .tc-actions .fc-btn { padding: 6px 10px; font-size: 12px; white-space: nowrap; min-width: 0; }
 #live.mini #live-expand { display: inline-block; }

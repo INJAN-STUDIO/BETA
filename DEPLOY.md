@@ -1,3 +1,5 @@
+## 7.2 - Live voice compact pill tidied (one clean row: orb, status, Open, Mute, End; the voice picker no longer leaks into it)
+
 ## 7.1 - Changing the live voice during a call takes effect straight away (reconnects with the new voice and the conversation so far)
 
 ## 7.0 - Live voice can search freely and DO things
