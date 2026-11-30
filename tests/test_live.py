@@ -74,4 +74,8 @@ r = c.post("/api/live/search", json={"query": "avengers doomsday release date"},
 check("search gives dated results", r.status_code == 200 and "Dec 18, 2026" in r.get_json()["output"] and "Nov 2026" in r.get_json()["output"], r.data)
 check("search uses serper with the key", seen["serper"][0].startswith("https://google.serper.dev") and seen["serper"][1] == "sk")
 check("empty search refused", c.post("/api/live/search", json={"query": " "}, headers=H).status_code == 400)
+ctx = appmod._live_context([{"role": "system", "content": "s"}, {"role": "user", "content": "build me a lawn chair"}, {"role": "assistant", "content": "Done - it is a 3D chair."},
+                            {"role": "user", "content": [{"type": "text", "text": "make it red"}]}], [{"content": "Prefers short answers"}])
+check("live context has recent chat and memory", "build me a lawn chair" in ctx and "3D chair" in ctx and "make it red" in ctx and "Prefers short answers" in ctx and "(system)" not in ctx, ctx)
+check("live context is empty-safe", appmod._live_context([], []) == "")
 print("%d passed, %d failed" % (ok, fail)); sys.exit(1 if fail else 0)

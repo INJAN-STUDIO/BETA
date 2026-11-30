@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.7"
+APP_VERSION = "6.8"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -976,6 +976,35 @@ def _live_key(uid):
     return own or os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+def _live_context(messages, facts):
+    """What the live voice chat should already know: the pinned long-term facts and the latest text-chat turns, so a conversation
+    started in text carries straight on in live."""
+    lines = []
+    for f in (facts or [])[:25]:
+        t = (f.get("content", "") if isinstance(f, dict) else str(f)).strip()
+        if t:
+            lines.append("- " + t[:300])
+    out = ""
+    if lines:
+        out += "\n\nWHAT YOU REMEMBER (long-term memory):\n" + "\n".join(lines)[:2500]
+    turns = []
+    for m in (messages or [])[-40:]:
+        role = m.get("role")
+        if role not in ("user", "assistant"):
+            continue
+        c = m.get("content")
+        if isinstance(c, list):
+            c = " ".join(p.get("text", "") for p in c if isinstance(p, dict) and p.get("type") == "text")
+        if not isinstance(c, str) or not c.strip():
+            continue
+        c = re.sub(r"--- Attached file:.*?(?=\n--- |\Z)", "(attached file)", c, flags=re.S).strip()
+        turns.append(("User: " if role == "user" else "You: ") + c[:500])
+    if turns:
+        out += ("\n\nTHE RECENT TEXT CHAT (oldest first). The user may continue this conversation by voice, so carry on from it naturally "
+                "and never say you can't see it:\n" + "\n".join(turns[-16:])[-5000:])
+    return out
+
+
 @app.route("/api/live/token", methods=["POST"])
 def live_token():
     uid = _uid()
@@ -1016,7 +1045,14 @@ def live_token():
     except Exception:
         prompt = "You are B.E.T.A, a friendly personal AI companion."
     user = accounts.get_user(uid) or {}
-    system = (prompt[:6000] + "\n\nYou are now in a LIVE VOICE conversation. Speak naturally and briefly, like a person on a call: "
+    context = ""
+    try:
+        userctx.set_uid(uid)
+        import agent_core as _ac
+        context = _live_context(getattr(get_agent(uid), "messages", []), _ac.load_long_term_memory())
+    except Exception as e:
+        print("[B.E.T.A.] live context unavailable:", repr(e))
+    system = (prompt[:4000] + context + "\n\nYou are now in a LIVE VOICE conversation. Speak naturally and briefly, like a person on a call: "
               "short sentences, no lists, no markdown, no reading out links or code. You cannot make files, pictures or videos in this mode (your only tool is web search, described below); "
               "if they want something made (a picture, a file, a video), say they should ask in the normal chat. "
               "You have a web_search tool: use it ONLY when the user clearly asks you to look something up or search online "
