@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "6.9"
+APP_VERSION = "7.0"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1053,11 +1053,8 @@ def live_token():
     except Exception as e:
         print("[B.E.T.A.] live context unavailable:", repr(e))
     system = (prompt[:4000] + context + "\n\nYou are now in a LIVE VOICE conversation. Speak naturally and briefly, like a person on a call: "
-              "short sentences, no lists, no markdown, no reading out links or code. You cannot make files, pictures or videos in this mode (your only tool is web search, described below); "
-              "if they want something made (a picture, a file, a video), say they should ask in the normal chat. "
-              "You have a web_search tool: use it ONLY when the user clearly asks you to look something up or search online "
-              "(for example 'search for', 'look up', 'check online', 'what's the latest on', or when they ask if you can go online). "
-              "Never search on your own; answer other questions from what you know. "
+              "short sentences, no lists, no markdown, no reading out links or code. You can do real work through your do_task tool: when the user asks you to make or change something (a file, picture, preview, 3D scene, video, voice-over, a saved memory...), say a short 'on it', call do_task with a clear, complete instruction, then tell them briefly what happened (the result also appears in the chat). "
+              "You also have a web_search tool: use it whenever a question needs current or factual information you are not sure of (news, dates, prices, releases, scores), and always when they ask you to look something up. No need to ask first. "
               "Today's date is " + time.strftime("%A, %d %B %Y", time.gmtime()) + ". Your own knowledge is out of date, so when you search, "
               "say what the search found and rely on it, not on memory (results show dates; prefer the newest); if the results are unclear or only show old dates, say so instead of guessing. "
               "The user is Nigerian and speaks English with a Nigerian accent; expect Nigerian names and places. If a request is unclear or sounds like it was misheard, ask them to repeat it rather than guessing. "

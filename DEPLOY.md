@@ -1,3 +1,8 @@
+## 7.0 - Live voice can search freely and DO things
+New live tool `do_task`: the live voice hands a request to the normal B.E.T.A. (same pipeline as typing it: files, pictures, previews, memory...), results show in the chat
+and he tells you what happened. Searching no longer needs "search for": he searches when he is unsure or the question is about current facts.
+"Hide" collapses the live screen into a small pill so approval cards and results stay tappable; "Open" brings it back. Read-aloud is paused during a live call.
+
 ## 6.9 - Live voice picker is grouped Female / Male (Google's own gender list) and offers all 30 voices
 
 ## 6.8 - Live voice knows the text chat: the last ~16 turns of the conversation and the long-term memory facts go into its instructions

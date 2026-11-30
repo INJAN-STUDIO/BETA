@@ -1470,7 +1470,7 @@ function handleEvent(ev) {
     const bubble = addMessage('ai', ev.text, true);
     // The Copy button also has the "listen-btn" class (for its look), so pick the real Listen button explicitly -
     // otherwise Copy is the one that turns into "Listen / Stop" while a reply is read aloud.
-    if (voiceOn) speak(ev.text, bubble.querySelector('.listen-btn:not(.copy-btn)'));
+    if (voiceOn && !(window.__betaLive && window.__betaLive.state)) speak(ev.text, bubble.querySelector('.listen-btn:not(.copy-btn)'));      // (not during a live call: the live voice says it)
     else sfx.play('reply');                                  // (when reading aloud, the voice is the signal)
   }
   else if (ev.type === 'error') addMessage('error', ev.text);

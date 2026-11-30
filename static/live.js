@@ -65,20 +65,53 @@
     }
   }
 
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // A task goes through the normal chat pipeline (so pictures, files, approval cards all show up in the chat), then the result is told to the voice.
+  async function runTask(text) {
+    if (typeof busy !== 'undefined' && busy) return 'The assistant is still busy with another message. Tell the user to wait a moment and ask again.';
+    mini(true);
+    addMessage('user', '\u{1F399} ' + text);
+    setBusy(true); showThinking();
+    let result = '', fin = false;
+    const run = (async () => {
+      try {
+        const { job } = await api('/api/send', { method: 'POST', body: { text, files: [], videos: [] } });
+        currentJob = job; let after = 0;
+        for (;;) {
+          const p = await api('/api/poll?job=' + job + '&after=' + after + '&h=0');
+          after = p.next; updateUsage(p.usage);
+          p.events.forEach((ev) => { if (ev.type === 'reply') { result = ev.text; fin = true; } if (ev.type === 'error') { result = 'It failed: ' + ev.text; fin = true; } handleEvent(ev); });
+          if (p.done || fin) break;
+          await wait(800);
+        }
+      } catch (e) { result = 'It failed: ' + ((e && e.message) || 'unknown problem'); }
+      finally { setBusy(false); }
+      return result || 'Done.';
+    })();
+    const out = await Promise.race([run, wait(110000).then(() => 'It is still working. The result will show up in the chat when it is done.')]);
+    return String(out).slice(0, 3000);
+  }
+
   async function runTools(calls) {
     const ws = L && L.ws, out = [];
-    L.searched = true; setStatus('🔎 Searching the web…'); setOrb('connecting');
+    L.searched = calls.some((c) => c.name === 'web_search') || L.searched;
+    setStatus(calls.some((c) => c.name === 'do_task') ? '\u{1F6E0} Working on it…' : '\u{1F50E} Searching the web…'); setOrb('connecting');
     for (const c of calls) {
       let output = 'No result.';
+      const a = c.args || {};
       if (c.name === 'web_search') {
-        try { output = (await api('/api/live/search', { method: 'POST', body: { query: String((c.args && c.args.query) || '') } })).output; }
+        try { output = (await api('/api/live/search', { method: 'POST', body: { query: String(a.query || '') } })).output; }
         catch (e) { output = 'The search failed. Tell the user you could not reach the web just now.'; }
+      } else if (c.name === 'do_task') {
+        output = await runTask(String(a.request || ''));
       }
       out.push({ id: c.id, name: c.name, response: { output } });
     }
     if (L && L.ws === ws && ws.readyState === 1) ws.send(JSON.stringify({ toolResponse: { functionResponses: out } }));
-    if (L) { setStatus('🔎 Searched the web'); }
+    if (L) setStatus(calls.some((c) => c.name === 'do_task') ? '\u{1F6E0} Done' : '\u{1F50E} Searched the web');
   }
+
+  function mini(on) { const o = $('live'); if (o) o.classList.toggle('mini', !!on); }
 
   async function startMic() {
     // Ask Android for the microphone first (same permission the keyboard-free voice button uses), then open it.
@@ -141,8 +174,11 @@
     sel.onchange = () => { try { localStorage.setItem('beta_live_voice', sel.value); } catch (e) { /* ignore */ } toast('Voice changes the next time you start a live chat.'); };
   }
   // Web search is B.E.T.A.'s own tool (the server looks it up); if Google refuses even that, it connects without search.
-  const SEARCH_TOOL = [{ functionDeclarations: [{ name: 'web_search', description: 'Search the web. Use ONLY when the user asks you to look something up or search online.',
-  parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'what to search for' } }, required: ['query'] } }] }];
+  const SEARCH_TOOL = [{ functionDeclarations: [
+    { name: 'web_search', description: 'Search the web for current or factual information (news, dates, prices, releases, scores) or anything you are not sure of.',
+      parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'what to search for' } }, required: ['query'] } },
+    { name: 'do_task', description: 'Have the full B.E.T.A. assistant do something for the user: make or edit files, pictures, previews, 3D, videos, voice-overs, save or look up long-term memory, mail, and anything else B.E.T.A. can do in the normal chat. The result also appears in the chat. Use it whenever the user asks you to DO or MAKE something rather than just talk.',
+      parameters: { type: 'OBJECT', properties: { request: { type: 'STRING', description: 'a clear, complete instruction for the assistant, including every detail the user gave' } }, required: ['request'] } }] }];
   const TOOL_TRIES = [SEARCH_TOOL, null];
   function setupMessage(info, n) {
     const tools = TOOL_TRIES[n];
@@ -202,7 +238,7 @@
     cur.sources.forEach((s) => { try { s.stop(); } catch (e) { /* ignore */ } });
     try { cur.ctx && cur.ctx.close(); } catch (e) { /* ignore */ }
     L = cur; flushUser(); flushBeta(); L = null;
-    hide('live');
+    mini(false); hide('live');
     if (cur.turns.length) {
       try {
         await api('/api/live/save', { method: 'POST', body: { turns: cur.turns } });
@@ -217,6 +253,8 @@
     $('live-talk').addEventListener('click', () => {
       if (!L) return; L.discard = true; stopPlayback(); setOrb('listening'); setStatus('Listening… go ahead');
     });
+    $('live-min').addEventListener('click', () => mini(true));
+    $('live-expand').addEventListener('click', () => mini(false));
     $('live-end').addEventListener('click', () => end());
     $('live-mute').addEventListener('click', () => {
       if (!L) return; L.muted = !L.muted;
