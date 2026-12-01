@@ -651,7 +651,8 @@ class BetaAgent(ac.Agent):
         except model_store.ModelError as e:
             return "Couldn't import that model: %s" % e
         except Exception as e:
-            return "Couldn't import that model (%s)." % type(e).__name__
+            print("[models] import failed: %r" % (e,), flush=True)
+            return "Couldn't import that model (%s: %s)." % (type(e).__name__, str(e)[:140])
         anims = info["animations"]
         kb = lambda n: "%.1f MB" % (n / 1048576.0) if n > 1048576 else "%d KB" % (n // 1024)
         return ("Model ready: %s (%s triangles, %s; the server shrank it from %s to %s). Server path: /api/glb/%s.glb\n"

@@ -47,8 +47,9 @@ def _host_ok(host):
 def _public_ip(host):
     try:
         infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
-    except OSError:
-        raise ModelError("Couldn't look up %s." % host)
+    except OSError as e:
+        print("[models] DNS lookup failed for %s: %s" % (host, e), flush=True)
+        raise ModelError("Couldn't look up %s (%s)." % (host, str(e)[:100]))
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
         if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
@@ -81,8 +82,10 @@ def download(url):
                 url = urllib.parse.urljoin(url, e.headers["Location"])
                 continue
             raise ModelError("That site answered with error %d." % e.code)
-        except (urllib.error.URLError, socket.timeout, OSError):
-            raise ModelError("Couldn't reach that site.")
+        except (urllib.error.URLError, socket.timeout, OSError) as e:
+            why = str(getattr(e, "reason", None) or e)[:140]
+            print("[models] download failed for %s: %s" % (url, why), flush=True)
+            raise ModelError("Couldn't reach that site (%s)." % why)
         with r:
             chunks, total = [], 0
             while True:
