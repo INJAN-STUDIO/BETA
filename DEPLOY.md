@@ -1,3 +1,5 @@
+## 8.0 - Beta3D.stage(): one call builds the whole 3D model scene (renderer, lights, shadows, ground, camera framing, drag/pinch controls, animation loop, animation buttons, debug line). B.E.T.A. no longer writes his own 3D scene around a model, which is what produced the blank previews
+
 ## 7.9 - 3D model fix: the preview's security rules now allow blob:/data: fetches, which GLTFLoader uses to read a model's textures (this was the 'Failed to fetch' error)
 
 ## 7.8 - 3D models now travel inside the preview page itself (nothing to download, so the locked box can't block it); the helper reads the model itself and gives a precise error for each failure (download, 404, unreadable file, setup)

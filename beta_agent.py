@@ -91,8 +91,8 @@ blueprint over with ALPHA afterwards.
 
 3D models: for characters, creatures, vehicles or props that should look REAL or game-quality (Genshin, Mobile Legends style),
 do not build them out of boxes and spheres. Call import_model with a link to a free .glb; the server downloads it, shrinks it for his phone and
-tells you the id, the animation names and how to load it. Then pass the preview html with the GLTFLoader script and use the Beta3D helper the
-server adds for you (Beta3D.load, with toon:true for an anime / cel-shaded look, outline:true for ink outlines). Say which model you used and its
+tells you the id, the animation names and how to load it. Then put ONLY the three.min.js script in the preview html and call the Beta3D.stage helper the
+server adds for you, exactly as import_model's result shows (it builds the scene, lights, camera, controls and animation buttons; toon:true gives an anime / cel-shaded look, outline:true ink outlines). Never write your own renderer or loader for a model. Say which model you used and its
 licence (credit CC-BY ones). If import_model fails or the loader is missing, fall back to the code-built 3D and say so. Never invent a URL: use ones from the
 tool description or ones you actually found with web_search on an approved site.
 
@@ -672,14 +672,16 @@ class BetaAgent(ac.Agent):
                 "Animations: %s%s\n"
                 "Use it in the HTML you pass to show_preview. Add <script src=\"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js\"></script> and "
                 "<script src=\"https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js\"></script>, then (the server adds window.Beta3D itself):\n"
-                "Beta3D.load('/api/glb/%s.glb', scene, {toon:true, outline:false}).then(function(m){ m.fit(camera); %s}).catch(function(e){ /* show e.message on screen and use a code-built fallback */ });\n"
-                "and in your animation loop call m.update(clock.getDelta()) (m.play('Name') switches animation, with a short fade). Light the scene (hemisphere + "
-                "directional light with shadows), keep renderer.setPixelRatio(Math.min(devicePixelRatio,2)), and add buttons for the animations. "
-                "Tell the user the model's name and licence (the threejs.org examples and Khronos samples have licences on their pages; RobotExpressive is CC0)."
+                "THE EASY, RELIABLE WAY (use this): Beta3D.stage({model:'/api/glb/%s.glb', title:'%s', toon:false, background:'#9fb0c8'}).then(function(s){ /* s.play('AnimationName') */ }).catch(function(e){});\n"
+                "stage() builds the whole 3D scene for you: renderer, canvas, lights, shadows, ground, camera framing, drag-to-rotate, pinch zoom, the animation loop, one button per animation, "
+                "and a small debug line (model size, meshes, canvas size). Do NOT write your own renderer, camera, lights or loop, and do NOT call fetch, XMLHttpRequest or GLTFLoader yourself. "
+                "Put your own title, extra buttons and styling in normal HTML on top (position:fixed, z-index 10; call s.play('Name') from your buttons). Options: toon:true for a cel-shaded anime look, outline:true for ink outlines, "
+                "background, ground, spin:false, hud:false, buttons:false, animation:'Name'. Only the three.min.js script is needed in your HTML (the server adds the helper and loads the model loader itself). "
+                "If it shows an error box, tell the user the exact words. Tell the user the model's name and licence (the threejs.org examples and Khronos samples have licences on their pages; RobotExpressive is CC0)."
                 % (info["name"], format(info["triangles"], ","), "rigged and skinned" if info["skinned"] else ("with morph animation" if info["morph"] else "static"),
                    kb(info["bytes_before"]), kb(info["bytes_after"]), info["id"],
                    ", ".join(anims) if anims else "none", "" if anims else " (static model: you can rotate it, orbit the camera, or move it yourself)",
-                   info["id"], ("m.play(%r); " % anims[0]) if anims else ""))
+                   info["id"], info["name"].replace("'", "")[:40]))
 
     # ---- voice-overs: real Edge-TTS audio for previews / videos ----
     _voiceovers = None
