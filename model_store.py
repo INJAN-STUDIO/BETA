@@ -282,13 +282,18 @@ function shadows(root){root.traverse(function(o){if(o.isMesh&&!o.userData.beta_o
 function ensureLoader(cb,bad){if(window.THREE&&THREE.GLTFLoader)return cb();if(!window.THREE)return bad(new Error('Three.js did not load'));
 var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
 sc.onload=function(){THREE.GLTFLoader?cb():bad(new Error('The 3D model loader did not load'))};sc.onerror=function(){bad(new Error('The 3D model loader did not load'))};document.head.appendChild(sc)}
-function load(url,scene,opts){opts=opts||{};return new Promise(function(ok,fail){ensureLoader(function(){
-new THREE.GLTFLoader().load(url,function(g){var root=g.scene;scene.add(root);shadows(root);if(opts.toon)toon(root,opts.tones);
+function getBuf(url){return new Promise(function(ok,bad){var m=/\/api\/glb\/([0-9a-f]{24})\.glb/.exec(url),emb=window.__BETA_GLB&&m&&window.__BETA_GLB[m[1]];
+if(emb){try{var bin=atob(emb),n=bin.length,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=bin.charCodeAt(i);return ok(u.buffer)}catch(e){return bad(new Error('The model stored inside this page could not be decoded'))}}
+fetch(url).then(function(r){if(!r.ok)throw new Error('the server answered HTTP '+r.status+(r.status==404?' (that model is no longer stored; ask for it to be imported again)':''));return r.arrayBuffer()}).then(ok,function(e){bad(new Error('Could not download the model: '+((e&&e.message)||e)))})})}
+function load(url,scene,opts){opts=opts||{};return new Promise(function(ok,fail){
+function bad(er){note(er.message||String(er));fail(er)}
+ensureLoader(function(){getBuf(url).then(function(buf){
+try{new THREE.GLTFLoader().parse(buf,'',function(g){try{var root=g.scene;scene.add(root);shadows(root);if(opts.toon)toon(root,opts.tones);
 var mixer=g.animations&&g.animations.length?new THREE.AnimationMixer(root):null,acts={},cur=null;
 (g.animations||[]).forEach(function(c){acts[c.name]=mixer.clipAction(c)});
 function play(name,fade){var a=acts[name]||acts[Object.keys(acts)[0]];if(!a)return null;fade=fade==null?0.3:fade;if(cur&&cur!==a)cur.fadeOut(fade);a.reset().fadeIn(fade).play();cur=a;return a}
 var fr=fit(root,{position:new THREE.Vector3(),lookAt:function(){},updateProjectionMatrix:function(){}},null);
 if(opts.outline)outline(root,fr.radius*0.012);
-ok({root:root,mixer:mixer,names:Object.keys(acts),play:play,update:function(dt){if(mixer)mixer.update(dt)},fit:function(cam,ctl){return fit(root,cam,ctl)},radius:fr.radius})},
-null,function(e){var er=new Error((e&&e.message)||'The model could not be loaded');note('Model load failed: '+er.message);fail(er)})},function(er){note(er.message);fail(er)})})}
+ok({root:root,mixer:mixer,names:Object.keys(acts),play:play,update:function(dt){if(mixer)mixer.update(dt)},fit:function(cam,ctl){return fit(root,cam,ctl)},radius:fr.radius})}catch(e){bad(new Error('Model loaded but could not be set up: '+e.message))}},
+function(e){bad(new Error('Model file could not be read: '+((e&&e.message)||e)))})}catch(e){bad(new Error('Model file could not be read: '+e.message))}},bad)},bad)})}
 return{load:load,fit:fit,toon:toon,outline:outline,shadows:shadows,note:note}})();</script>"""

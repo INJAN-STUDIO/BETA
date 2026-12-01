@@ -17,6 +17,7 @@ import uuid
 from collections import OrderedDict
 
 MAX_BYTES = 1_500_000
+HARD_MAX_BYTES = 8_000_000      # only a preview that carries a 3D model or a voice-over asks for more than MAX_BYTES
 STORE_LIMIT = 20
 
 TEXT_TYPES = {
@@ -86,7 +87,7 @@ def create(path, content, max_bytes=None):
         raise FileError("That file type isn't supported here (text, code, .docx and .pdf files only).")
     if not data:
         raise FileError("The file would be empty.")
-    limit = min(max_bytes or MAX_BYTES, MAX_BYTES)
+    limit = min(max_bytes or MAX_BYTES, HARD_MAX_BYTES)
     if len(data) > limit:
         raise FileError("That file is too big (limit %d KB)." % (limit // 1000))
     fid = uuid.uuid4().hex[:16]

@@ -77,6 +77,8 @@ file_store.create = lambda name, html, max_bytes=0: got.update(html=html) or {"i
 a._preview_nudged = False
 a._show_preview("t", "<html><head></head><body><script src='.../GLTFLoader.js'></script><script>1</script></body></html>")
 check("preview with a model gets the Beta3D helper once", got["html"].count("window.Beta3D=") == 1)
+a._show_preview("t2", "<html><head></head><body><script src='.../GLTFLoader.js'></script><script>Beta3D.load('/api/glb/%s.glb')</script></body></html>" % info["id"])
+check("the model is embedded inside the preview page", "window.__BETA_GLB=" in got["html"] and info["id"] in got["html"].split("window.__BETA_GLB=")[1][:60])
 file_store.create = _orig
 ms.download = lambda url: (_ for _ in ()).throw(ms.ModelError("Couldn't reach that site."))
 check("tool failure is a friendly sentence", a._import_model("https://threejs.org/x.glb").startswith("Couldn't import that model: Couldn't reach"))

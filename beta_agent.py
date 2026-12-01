@@ -629,14 +629,27 @@ class BetaAgent(ac.Agent):
                     "Rewrite it with working controls (buttons/tabs that change the screen using inline JavaScript, state kept in "
                     "plain variables, plus CSS transitions or animations) and call show_preview again.")
         self._preview_nudged = False
-        if "GLTFLoader" in str(html or "") and "window.Beta3D=" not in str(html):
+        extra = 0
+        if "GLTFLoader" in str(html or "") or "Beta3D" in str(html or ""):
+            import base64
+            embeds = {}
+            for mid in set(re.findall(r"/api/glb/([0-9a-f]{24})\.glb", str(html))):
+                data = model_store.get(mid)
+                if data and extra + len(data) * 4 // 3 <= 5_000_000:       # bigger than this: the page downloads it instead
+                    embeds[mid] = base64.b64encode(data).decode("ascii")
+                    extra += len(embeds[mid])
+            head = ""
+            if embeds:
+                head += "<script>window.__BETA_GLB=" + json.dumps(embeds) + ";</script>"      # the model travels inside the page: nothing to download, nothing for the locked box to block
+            if "window.Beta3D=" not in str(html):
+                head += model_store.BETA3D_JS
             m = re.search(r"<head[^>]*>", html, re.I)
-            html = (html[:m.end()] + model_store.BETA3D_JS + html[m.end():]) if m else (model_store.BETA3D_JS + html)
-        limit = 300_000
+            html = (html[:m.end()] + head + html[m.end():]) if m else (head + html)
+        limit = 300_000 + extra
         if "BETA_VOICEOVER_" in str(html or ""):
             html, used = self._attach_voiceovers(str(html))
             if used:
-                limit = 1_400_000
+                limit = 1_400_000 + extra
         try:
             info = file_store.create("%s.html" % (str(title or "preview")[:60]), html, max_bytes=limit)
         except file_store.FileError as e:

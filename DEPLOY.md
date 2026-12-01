@@ -1,3 +1,5 @@
+## 7.8 - 3D models now travel inside the preview page itself (nothing to download, so the locked box can't block it); the helper reads the model itself and gives a precise error for each failure (download, 404, unreadable file, setup)
+
 ## 7.7 - 3D previews with a model show a red error box on screen if the loader, the model or the page script fails, so problems can be seen and reported
 
 ## 7.6 - 3D model loader now comes from jsDelivr (the cdnjs address didn't exist) and the Beta3D helper fetches it itself if a preview forgot it; preview CSP allows cdn.jsdelivr.net scripts
