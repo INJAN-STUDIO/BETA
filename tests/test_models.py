@@ -74,6 +74,7 @@ a = Fake(); a._emit_card = lambda c: None
 res = a._import_model("https://threejs.org/examples/models/gltf/Test.glb")
 check("tool tells the model how to load it", "/api/glb/" + info["id"] in res and "Beta3D.stage" in res and "Wave" in res)
 check("tool tells the model to use Beta3D.stage", "Beta3D.stage(" in res and "Do NOT write your own renderer" in res)
+check("tool tells the model to direct the camera with s.view", "s.view(" in res and "NEVER set camera.position" in res)
 check("tool is offered to the model", "import_model" in beta_agent.CLOUD_TOOLS)
 got = {}
 import file_store

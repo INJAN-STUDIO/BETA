@@ -323,14 +323,26 @@ canvas.addEventListener('wheel',function(e){e.preventDefault();dist*=e.deltaY>0?
 var api={renderer:renderer,scene:scene,camera:camera,model:null,play:function(){return null},names:[],hud:hud};
 function line(t){hud.textContent=t}
 line('Loading '+(o.title||'model')+'...');
-var clock=new THREE.Clock();
-(function loop(){requestAnimationFrame(loop);var dt=Math.min(clock.getDelta(),0.1);if(api.model)api.model.update(dt);
+var clock=new THREE.Clock(),tw=null,aoff=new THREE.Vector3(),lp=[NaN,NaN,NaN];
+(function loop(){requestAnimationFrame(loop);var dt=Math.min(clock.getDelta(),0.1);if(api.model)api.model.update(dt);var moved=false;
+if(tw){var k=Math.min(1,(performance.now()-tw.t0)/tw.dur),e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;dist=tw.f.dist+(tw.t.dist-tw.f.dist)*e;theta=tw.f.theta+(tw.t.theta-tw.f.theta)*e;phi=tw.f.phi+(tw.t.phi-tw.f.phi)*e;aoff.lerpVectors(tw.f.off,tw.t.off,e);if(k>=1)tw=null;moved=true}
+if(api.model){var rp=api.model.root.position;if(rp.x!==lp[0]||rp.y!==lp[1]||rp.z!==lp[2]){lp=[rp.x,rp.y,rp.z];moved=true}if(moved){tgt.set(rp.x+aoff.x,rp.y+aoff.y,rp.z+aoff.z);place()}}
 if(spin&&!drag&&api.model&&!api.names.length){theta+=dt*0.5;place()}renderer.render(scene,camera)})();
+var offs={};
+var PRE={wide:{dist:3.4,angle:30,elev:15,target:'center'},medium:{dist:2.2,angle:20,elev:10,target:'center'},close:{dist:1.3,angle:15,elev:8,target:'center'},face:{dist:0.75,angle:10,elev:5,target:'head'},behind:{dist:2.2,angle:180,elev:12,target:'center'},side:{dist:2.2,angle:90,elev:8,target:'center'},low:{dist:1.9,angle:25,elev:-12,target:'center'},top:{dist:3,angle:0,elev:70,target:'center'}};
+api.view=function(v,secs){if(!api.model||!offs.center)return api;var d=typeof v==='string'?PRE[v]:v;if(!d)d=PRE.medium;
+var base=typeof v==='string'?PRE[v]:PRE.medium;var q={};for(var k in base)q[k]=base[k];for(var k2 in d)q[k2]=d[k2];
+var th=(q.angle||0)*Math.PI/180,ph=Math.PI/2-(q.elev||0)*Math.PI/180,tg=offs[q.target]||offs.center;
+var f={dist:dist,theta:theta,phi:phi,off:aoff.clone()};while(th-f.theta>Math.PI)th-=2*Math.PI;while(th-f.theta<-Math.PI)th+=2*Math.PI;
+var t={dist:Math.max(0.05,q.dist)*api.radius,theta:th,phi:Math.max(0.15,Math.min(3.0,ph)),off:tg.clone()};
+if(!secs&&secs!==0)secs=1.5;if(secs<=0){dist=t.dist;theta=t.theta;phi=t.phi;aoff.copy(t.off);tw=null;lp=[NaN,NaN,NaN]}else tw={f:f,t:t,t0:performance.now(),dur:secs*1000};return api};
+api.views=Object.keys(PRE);
 if(!o.model){ok(api);return}
 load(o.model,scene,{toon:o.toon,outline:o.outline,tones:o.tones}).then(function(m){
 api.model=m;api.names=m.names;api.play=m.play;
 var b=new THREE.Box3().setFromObject(m.root),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),r=Math.max(sz.x,sz.y,sz.z)||1;
 tgt.copy(c);dist=r*2.1;camera.near=r/100;camera.far=r*200;camera.updateProjectionMatrix();place();
+var p0=m.root.position,off=c.clone().sub(p0);offs.center=off;offs.head=new THREE.Vector3(off.x,b.max.y-p0.y-sz.y*0.12,off.z);offs.feet=new THREE.Vector3(off.x,b.min.y-p0.y,off.z);aoff.copy(off);api.radius=r;api.size=sz;
 key.position.set(c.x+r*1.2,c.y+r*2.2,c.z+r*1.5);key.target.position.copy(c);var sc=key.shadow.camera;sc.left=-r*1.6;sc.right=r*1.6;sc.top=r*1.6;sc.bottom=-r*1.6;sc.near=r*0.1;sc.far=r*8;key.shadow.mapSize.set(1024,1024);
 var g=new THREE.Mesh(new THREE.CircleGeometry(r*1.6,48),new THREE.MeshStandardMaterial({color:o.ground||'#c9d3e3',roughness:1}));g.rotation.x=-Math.PI/2;g.position.set(c.x,b.min.y-r*0.002,c.z);g.receiveShadow=true;scene.add(g);
 var meshes=0;m.root.traverse(function(x){if(x.isMesh)meshes++});

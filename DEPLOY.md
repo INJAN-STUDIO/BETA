@@ -1,3 +1,5 @@
+## 8.1 - Camera direction for 3D stories: s.view('wide'|'medium'|'close'|'face'|'behind'|'side'|'low'|'top', seconds) frames any model correctly (distances scale with the model's size), moves smoothly, and follows the character when he moves. B.E.T.A. no longer picks raw camera numbers
+
 ## 8.0 - Beta3D.stage(): one call builds the whole 3D model scene (renderer, lights, shadows, ground, camera framing, drag/pinch controls, animation loop, animation buttons, debug line). B.E.T.A. no longer writes his own 3D scene around a model, which is what produced the blank previews
 
 ## 7.9 - 3D model fix: the preview's security rules now allow blob:/data: fetches, which GLTFLoader uses to read a model's textures (this was the 'Failed to fetch' error)
