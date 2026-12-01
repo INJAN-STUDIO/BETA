@@ -1,3 +1,5 @@
+## 7.7 - 3D previews with a model show a red error box on screen if the loader, the model or the page script fails, so problems can be seen and reported
+
 ## 7.6 - 3D model loader now comes from jsDelivr (the cdnjs address didn't exist) and the Beta3D helper fetches it itself if a preview forgot it; preview CSP allows cdn.jsdelivr.net scripts
 
 ## 7.5 - Model import now reports the real reason when a download fails (and logs it), so a failure can be diagnosed

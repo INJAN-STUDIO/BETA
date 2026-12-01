@@ -263,6 +263,9 @@ def get(mid):
 
 # ---- the small helper script every 3D preview with a model gets (inserted by the server, the model never writes it) ---------------------
 BETA3D_JS = r"""<script>window.Beta3D=(function(){
+function note(msg){try{var b=document.getElementById('beta3d-err');if(!b){b=document.createElement('div');b.id='beta3d-err';b.style.cssText='position:fixed;left:6px;right:6px;top:6px;z-index:99999;background:#7a1020;color:#fff;font:12px/1.4 monospace;padding:8px 10px;border-radius:8px;white-space:pre-wrap;max-height:40vh;overflow:auto';(document.body||document.documentElement).appendChild(b)}b.textContent+=(b.textContent?'\n':'')+msg}catch(e){}}
+window.addEventListener('error',function(e){note('Script error: '+(e.message||'unknown')+(e.lineno?' (line '+e.lineno+')':''))});
+window.addEventListener('unhandledrejection',function(e){note('Problem: '+((e.reason&&e.reason.message)||e.reason||'unknown'))});
 function fit(root,camera,controls){var b=new THREE.Box3().setFromObject(root),s=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),r=Math.max(s.x,s.y,s.z)||1,d=r*1.9;
 camera.position.set(c.x+d*0.55,c.y+d*0.3,c.z+d);camera.near=r/100;camera.far=r*100;camera.updateProjectionMatrix();camera.lookAt(c);
 if(controls&&controls.target){controls.target.copy(c);controls.update()}return{center:c,size:s,radius:r}}
@@ -287,5 +290,5 @@ function play(name,fade){var a=acts[name]||acts[Object.keys(acts)[0]];if(!a)retu
 var fr=fit(root,{position:new THREE.Vector3(),lookAt:function(){},updateProjectionMatrix:function(){}},null);
 if(opts.outline)outline(root,fr.radius*0.012);
 ok({root:root,mixer:mixer,names:Object.keys(acts),play:play,update:function(dt){if(mixer)mixer.update(dt)},fit:function(cam,ctl){return fit(root,cam,ctl)},radius:fr.radius})},
-null,function(e){fail(new Error((e&&e.message)||'The model could not be loaded'))})},fail)})}
-return{load:load,fit:fit,toon:toon,outline:outline,shadows:shadows}})();</script>"""
+null,function(e){var er=new Error((e&&e.message)||'The model could not be loaded');note('Model load failed: '+er.message);fail(er)})},function(er){note(er.message);fail(er)})})}
+return{load:load,fit:fit,toon:toon,outline:outline,shadows:shadows,note:note}})();</script>"""
