@@ -49,7 +49,7 @@
   function flushBeta() { if (L.outBuf.trim()) L.turns.push({ role: 'assistant', text: (L.searched ? '🔎 ' : '') + L.outBuf.trim() }); L.outBuf = ''; L.searched = false; }
 
   function onServer(msg) {
-    if (msg.setupComplete) { L.ready = true; if (L.tries === 1) toast("Connected without web search. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); if (!L.stream) startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
+    if (msg.setupComplete) { L.ready = true; if (L.tries === 2) toast("Connected without web search or tools. Google said: " + (L.failures[L.failures.length - 1] || 'no reason given'), true); if (!L.stream) startMic(); setOrb('listening'); setStatus('Listening… just talk'); return; }
     if (msg.goAway) { setStatus('Wrapping up…'); end(); return; }
     if (msg.toolCall && msg.toolCall.functionCalls) { runTools(msg.toolCall.functionCalls); return; }
     const sc = msg.serverContent; if (!sc) return;
@@ -180,15 +180,19 @@
       if (g.children.length) sel.appendChild(g);
     });
     sel.value = pickedVoice(info);
+    const heard = {};      // voices already heard this session play again instantly
     $('live-preview').onclick = async () => {
       const btn = $('live-preview'); btn.disabled = true; const old = btn.textContent; btn.textContent = '…';
       try {
+        let url = heard[sel.value];
+        if (!url) {
         const res = await fetch('/api/live/preview', { method: 'POST', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'beta' }, body: JSON.stringify({ voice: sel.value }) });
         if (!res.ok) { let m = ''; try { m = (await res.json()).error; } catch (e) { /* not json */ } throw new Error(m || 'No sample available.'); }
-        const url = URL.createObjectURL(await res.blob());
+        url = heard[sel.value] = URL.createObjectURL(await res.blob());
+        }
         if (L && L.previewAudio) { try { L.previewAudio.pause(); } catch (e) { /* ignore */ } }
-        const a = new Audio(url); if (L) L.previewAudio = a; a.onended = () => URL.revokeObjectURL(url); await a.play();
+        const a = new Audio(url); if (L) L.previewAudio = a; await a.play();
       } catch (e) { toast((e && e.message) || "Couldn't play the sample.", true); }
       finally { btn.disabled = false; btn.textContent = old; }
     };
@@ -200,14 +204,17 @@
       parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'what to search for' } }, required: ['query'] } },
     { name: 'do_task', description: 'Have the full B.E.T.A. assistant do something for the user: make or edit files, pictures, previews, 3D, videos, voice-overs, save or look up long-term memory, mail, and anything else B.E.T.A. can do in the normal chat. The result also appears in the chat. Use it whenever the user asks you to DO or MAKE something rather than just talk.',
       parameters: { type: 'OBJECT', properties: { request: { type: 'STRING', description: 'a clear, complete instruction for the assistant, including every detail the user gave' } }, required: ['request'] } }] }];
-  const TOOL_TRIES = [SEARCH_TOOL, null];
+  // Attempts, in order: English lock + tools, then tools only, then nothing extra. (If Google refuses an option, the next attempt drops it.)
+  const ATTEMPTS = [{ tools: true, lang: true }, { tools: true, lang: false }, { tools: false, lang: false }];
   function setupMessage(info, n) {
-    const tools = TOOL_TRIES[n];
-    const gen = { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } } };
-    const sys = tools ? info.system : info.system + '\n\nWeb search is NOT available in this conversation. If asked to search, say so plainly and suggest the normal chat.';
+    const at = ATTEMPTS[n];
+    const speech = { voiceConfig: { prebuiltVoiceConfig: { voiceName: pickedVoice(info) } } };
+    if (at.lang) speech.languageCode = 'en-US';
+    const gen = { responseModalities: ['AUDIO'], speechConfig: speech };
+    const sys = at.tools ? info.system : info.system + '\n\nWeb search is NOT available in this conversation. If asked to search, say so plainly and suggest the normal chat.';
     const setup = { model: info.model, systemInstruction: { parts: [{ text: sys }] }, generationConfig: gen,
                     inputAudioTranscription: {}, outputAudioTranscription: {} };
-    if (tools) setup.tools = tools;
+    if (at.tools) setup.tools = SEARCH_TOOL;
     return { setup };
   }
 
@@ -224,7 +231,7 @@
     ws.onclose = (ev) => {
       if (!L || L.ending || L.ws !== ws) return;
       const reason = String(ev.reason || ('code ' + ev.code)).slice(0, 200);
-      if (!L.ready && n < TOOL_TRIES.length - 1) { L.failures.push(reason); connect(info, n + 1); return; }
+      if (!L.ready && n < ATTEMPTS.length - 1) { L.failures.push(reason); connect(info, n + 1); return; }
       const why = L.ready ? 'The live conversation ended.' : "Couldn't start live voice (" + reason + ').';
       toast(why, !L.ready); end(true);
     };

@@ -1,3 +1,5 @@
+## 7.3 - Live voice stays in English (language lock), even button row (Interrupt / Hide / Mute / End; Show when hidden), Graphite is the default theme for new users, voice previews retry on 429 and are remembered, new sample sentence for the normal voice preview
+
 ## 7.2 - Live voice compact pill tidied (one clean row: orb, status, Open, Mute, End; the voice picker no longer leaks into it)
 
 ## 7.1 - Changing the live voice during a call takes effect straight away (reconnects with the new voice and the conversation so far)

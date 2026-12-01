@@ -1126,7 +1126,7 @@ async function previewVoice(v, btn) {
     const res = await fetch('/api/tts', {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'beta' },
-      body: JSON.stringify({ text: "Hi, I'm " + v.name + '. This is how I sound when I read your replies aloud.', voice: v.id, preview: true }),
+      body: JSON.stringify({ text: "Hello, I'm " + v.name + ". This is how your replies will sound. If you like me, pick me and I'll read everything to you.", voice: v.id, preview: true }),
     });
     if (!res.ok) {
       let msg = "That voice isn't available right now.";
@@ -1554,7 +1554,7 @@ const THEMES = [
   { id: 'sky', name: 'Sky · Light', bar: '#dbf0fe', icon: 'palette', kind: 'light', sw: ["#dbf0fe", "#1a81b5", "#076796"] },
   { id: 'peach', name: 'Peach · Light', bar: '#fee7dc', icon: 'palette', kind: 'light', sw: ["#fee7dc", "#b75a22", "#93491a"] },
 ];
-let themeIdx = Math.max(0, THEMES.findIndex((t) => t.id === store.get('beta_theme')));   // default: logo colours, dark
+let themeIdx = Math.max(0, THEMES.findIndex((t) => t.id === (store.get('beta_theme') || 'graphite')));   // default for anyone who hasn't chosen: Graphite (dark)
 function applyTheme() {
   const t = THEMES[themeIdx];
   document.documentElement.setAttribute('data-theme', t.id);

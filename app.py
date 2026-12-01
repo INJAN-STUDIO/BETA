@@ -66,7 +66,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "7.2"
+APP_VERSION = "7.3"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -1057,7 +1057,7 @@ def live_token():
               "You also have a web_search tool: use it whenever a question needs current or factual information you are not sure of (news, dates, prices, releases, scores), and always when they ask you to look something up. No need to ask first. "
               "Today's date is " + time.strftime("%A, %d %B %Y", time.gmtime()) + ". Your own knowledge is out of date, so when you search, "
               "say what the search found and rely on it, not on memory (results show dates; prefer the newest); if the results are unclear or only show old dates, say so instead of guessing. "
-              "The user is Nigerian and speaks English with a Nigerian accent; expect Nigerian names and places. If a request is unclear or sounds like it was misheard, ask them to repeat it rather than guessing. "
+              "The user is Nigerian and speaks English with a Nigerian accent; expect Nigerian names and places. ALWAYS speak and understand English only; never switch to Spanish or any other language, even if a word sounds foreign. If a word is unclear or sounds like a different language, assume it is a mis-heard English word and ask them to repeat it, rather than guessing or changing language. "
               "Never say you searched unless you actually used the search tool. "
               + ("Refer to the user as " + user["name"] + "." if user.get("name") else ""))
     return jsonify(token=token, model=LIVE_MODEL, system=system, voices=LIVE_VOICES, voice="Kore", max_seconds=14 * 60)
@@ -1154,8 +1154,17 @@ def live_preview():
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                data = json.loads(r.read().decode("utf-8"))
+            data = None
+            for attempt in range(3):          # Google sometimes says "too many requests" (429) for a second; wait and retry
+                try:
+                    with urllib.request.urlopen(req, timeout=30) as r:
+                        data = json.loads(r.read().decode("utf-8"))
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code in (429, 503) and attempt < 2:
+                        time.sleep(1.5 * (attempt + 1))
+                        continue
+                    raise
             b64 = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
             import base64, io, wave
             pcm = base64.b64decode(b64)
@@ -1164,6 +1173,8 @@ def live_preview():
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(pcm)
             wav = buf.getvalue()
         except urllib.error.HTTPError as e:
+            if e.code == 429:
+                return jsonify(error="Lots of people are previewing voices right now. Give it a few seconds and tap Preview again."), 429
             return jsonify(error="Google wouldn't make a sample right now (error %d). Try again in a little while." % e.code), 502
         except Exception:
             return jsonify(error="Couldn't make a sample of that voice."), 502
@@ -1191,7 +1202,16 @@ def tts():
     else:
         voice = _saved_voice()
     try:
-        audio = tts_edge.synthesize(text, voice)
+        audio = None
+        for attempt in range(3):                          # the voice service sometimes says "slow down" (429): wait a moment and retry
+            try:
+                audio = tts_edge.synthesize(text, voice)
+                break
+            except tts_edge.TTSError as e:
+                if "429" in str(e) and attempt < 2:
+                    time.sleep(1.2 * (attempt + 1))
+                    continue
+                raise
     except tts_edge.TTSError as e:
         if body.get("preview") or voice == tts_edge.DEFAULT_VOICE:
             return jsonify(error=str(e)), 502

@@ -587,3 +587,9 @@ html[data-theme="lavender"] .iv-chip.on { color: #ffffff; }
 #live.mini .tc-actions { display: flex; flex-direction: row; gap: 6px; }
 #live.mini .tc-actions .fc-btn { padding: 6px 10px; font-size: 12px; white-space: nowrap; min-width: 0; }
 #live.mini #live-expand { display: inline-block; }
+
+/* v7.3: the four live buttons are one even row (same height, one line each) */
+#live .tc-actions { display: flex; flex-direction: row; gap: 8px; align-items: stretch; width: 100%; }
+#live .tc-actions .fc-btn { flex: 1 1 0; min-width: 0; min-height: 46px; display: flex; align-items: center; justify-content: center; padding: 0 6px; white-space: nowrap; margin: 0; }
+#live.mini .tc-actions { width: auto; }
+#live.mini .tc-actions .fc-btn { flex: 0 0 auto; min-height: 0; padding: 6px 10px; }
