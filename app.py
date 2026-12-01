@@ -39,6 +39,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import image_gen
 import file_store
+import model_store
 import gemini_status
 import system_report
 import image_search
@@ -66,7 +67,7 @@ app.config["MAX_CONTENT_LENGTH"] = max(32 * 1024 * 1024, video_store.MAX_BYTES +
 # big new feature, and ALWAYS change it when you push, even for a one-line fix (phones keep a saved copy of the app
 # for each number, so an unchanged number can leave a phone showing the old files). The page, the service worker and
 # the menu all pick it up from here, and a phone showing an older number refreshes itself.
-APP_VERSION = "7.3"
+APP_VERSION = "7.4"
 
 SESSION_COOKIE = "beta_session"
 SESSION_DAYS = 30
@@ -572,7 +573,7 @@ def _security_headers(resp):
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Content-Security-Policy"] = (
             "sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; "
-            "img-src data:; font-src data:; media-src data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+            "img-src data: blob:; font-src data:; media-src data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
         return resp
     resp.headers["X-Frame-Options"] = "DENY"
     # NOT "no-referrer": YouTube refuses to play an embedded video (Error 153) when the page sends no referrer.
@@ -585,7 +586,7 @@ def _security_headers(resp):
         "frame-src 'self' https://www.youtube-nocookie.com; style-src 'self' 'unsafe-inline'; "
         "script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
-    if request.path.startswith("/api/"):
+    if request.path.startswith("/api/") and not request.path.startswith("/api/glb/"):
         resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -606,8 +607,8 @@ def _gate():
         return None
     if request.method == "POST" and request.headers.get("X-Requested-With") != "beta":
         return jsonify(error="Bad request."), 403
-    if request.path in PUBLIC_API or request.path in TOKEN_API:
-        return None
+    if request.path in PUBLIC_API or request.path in TOKEN_API or request.path.startswith("/api/glb/"):
+        return None          # a model file: its 24-character id is the key, and a locked preview has no login to send
     if not _password():
         return jsonify(error="Server is missing BETA_PASSWORD."), 503
     uid = _session_uid()
@@ -1337,6 +1338,17 @@ PREVIEW_SHIM = (
     "try{void document.cookie}catch(e){try{Object.defineProperty(document,'cookie',{get:function(){return ''},set:function(){}})}catch(_){}}"
     "['alert','confirm','prompt'].forEach(function(n){try{window[n]=function(){return n==='confirm'?true:null}}catch(e){}});})();</script>"
     + PREVIEW_PAUSE)
+
+
+@app.route("/api/glb/<mid>.glb")
+def glb_file(mid):
+    data = model_store.get(mid)
+    if data is None:
+        return Response("That model is no longer stored. Ask B.E.T.A. to import it again.", status=404, mimetype="text/plain",
+                        headers={"Access-Control-Allow-Origin": "*"})
+    return Response(data, mimetype="model/gltf-binary", headers={
+        "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin",
+        "Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.route("/api/preview/<fid>")

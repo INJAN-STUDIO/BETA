@@ -23,6 +23,7 @@ import urllib.request
 import accounts
 import agent_core as ac
 import file_store
+import model_store
 import image_search
 import k10_bridge
 import storage
@@ -39,6 +40,7 @@ CLOUD_TOOLS = {
     "web_search",
     "current_time",         # the exact date and time (see BetaAgent._current_time)
     "watch_attached_video",   # Gemini watches a video Karachi attached from his phone (see video_store.py)
+    "import_model",        # a free 3D model (.glb) downloaded and shrunk by the server for 3D previews (see model_store.py)
     "make_voiceover",      # Edge-TTS narration for a preview/video (see BetaAgent._make_voiceover)
     "show_preview",        # HTML/SVG mockups shown in a sandboxed frame in the chat (see BetaAgent._show_preview)
     "write_file",          # in B.E.T.A. this CREATES A DOWNLOADABLE FILE (see BetaAgent._write_file) - it never touches the server's disk
@@ -76,7 +78,8 @@ Make it a working little app, not a picture: buttons and tabs that really switch
 press effects, smooth CSS transitions and animations, small inline JavaScript that changes the screen. It runs in a locked
 box with no internet: keep state in plain JavaScript variables, and never use localStorage, sessionStorage, cookies,
 alert/confirm/prompt, fetch, form submits or external files (use inline SVG, CSS and emoji). The ONE exception is 3D: for 3D scenes load Three.js with exactly
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script> (r128, global THREE; nothing else may be loaded
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script> (r128, global THREE) and, only when you use a real model, GLTFLoader from exactly
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/loaders/GLTFLoader.js"></script> (nothing else may be loaded
 from the internet). Make 3D look GOOD, not low-poly: his phone has 6 GB of RAM and runs big games, so use real detail: smooth geometry (spheres 48+ segments,
 many small parts, beveled and rounded shapes), MeshStandardMaterial/MeshPhysicalMaterial, a hemisphere light plus a key light with soft
 shadows (renderer.shadowMap.enabled, PCFSoftShadowMap), fog, a gradient sky, textures drawn on the fly with a canvas (clouds, wood, fabric,
@@ -85,6 +88,13 @@ a pixel-art look, render at a small size (for example the canvas at 1/4 resoluti
 limited colour palette and chunky shapes. Watch the frame rate and lower the pixel ratio if it drops under 30 fps. Put start buttons' handlers in a script that does not depend on THREE loading successfully (show a short message if THREE is undefined). Make it look good on a phone
 screen (about 360px wide), then say in one line what it shows and what he can tap, and ask what to change. He can talk the
 blueprint over with ALPHA afterwards.
+
+3D models: for characters, creatures, vehicles or props that should look REAL or game-quality (Genshin, Mobile Legends style),
+do not build them out of boxes and spheres. Call import_model with a link to a free .glb; the server downloads it, shrinks it for his phone and
+tells you the id, the animation names and how to load it. Then pass the preview html with the GLTFLoader script and use the Beta3D helper the
+server adds for you (Beta3D.load, with toon:true for an anime / cel-shaded look, outline:true for ink outlines). Say which model you used and its
+licence (credit CC-BY ones). If import_model fails or the loader is missing, fall back to the code-built 3D and say so. Never invent a URL: use ones from the
+tool description or ones you actually found with web_search on an approved site.
 
 Voice-overs: when he wants a video, short or animation WITH a voice / narration, you CAN make a real voice. Call make_voiceover
 FIRST with the exact script (and a voice that suits it, e.g. Brian or Guy for a calm male narrator; he may name a voice). It
@@ -505,6 +515,21 @@ class BetaAgent(ac.Agent):
                 "explanation": {"type": "string", "description": "One line on what the preview shows"}},
                 "required": ["title", "html"]}}})
         tools.append({"type": "function", "function": {
+            "name": "import_model",
+            "description": ("Download a free 3D model (.glb) on the SERVER (so it doesn't use the user's data to fetch it), shrink it for a phone, and keep it "
+                            "for 3D previews. Approved sites only: threejs.org, raw.githubusercontent.com, github.com, modelviewer.dev, poly.pizza, kenney.nl, cdn.jsdelivr.net. "
+                            "Known good links: "
+                            "RobotExpressive (CC0, animations Idle/Walking/Running/Dance/Wave/ThumbsUp...) https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb ; "
+                            "Soldier (Idle/Walk/Run) https://threejs.org/examples/models/gltf/Soldier.glb ; "
+                            "Fox (Survey/Walk/Run) https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/Fox/glTF-Binary/Fox.glb ; "
+                            "CesiumMan (walking person) https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/CesiumMan/glTF-Binary/CesiumMan.glb ; "
+                            "DamagedHelmet (detailed sci-fi helmet, no animation) https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/main/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb ; "
+                            "Horse, Flamingo, Parrot, Stork at https://threejs.org/examples/models/gltf/<Name>.glb . Must be a direct link to a .glb file."),
+            "parameters": {"type": "object", "properties": {
+                "url": {"type": "string", "description": "Direct https link to a .glb file on an approved site"},
+                "explanation": {"type": "string", "description": "One line on what it is for"}},
+                "required": ["url"]}}})
+        tools.append({"type": "function", "function": {
             "name": "make_voiceover",
             "description": ("Make a REAL narrated voice-over (the same natural Edge voices that read replies aloud) for a preview, video or "
                             "animation. Give the exact script. It returns the length of each sentence and a token to use as the audio "
@@ -532,13 +557,15 @@ class BetaAgent(ac.Agent):
         return tools
 
     def _extra_tools(self):
-        return {"show_preview": self._show_preview, "make_voiceover": self._make_voiceover, "k10_send": self._k10_send,
+        return {"show_preview": self._show_preview, "import_model": self._import_model, "make_voiceover": self._make_voiceover, "k10_send": self._k10_send,
                 "watch_attached_video": self._watch_attached_video, "current_time": self._current_time}
 
     @staticmethod
     def _describe_tool_call(func_name, args):
         if func_name == "show_preview":
             return "Preparing a preview — %s" % args.get("title", "")
+        if func_name == "import_model":
+            return "Fetching a 3D model"
         if func_name == "make_voiceover":
             return "Recording the voice-over"
         if func_name == "k10_send":
@@ -602,6 +629,9 @@ class BetaAgent(ac.Agent):
                     "Rewrite it with working controls (buttons/tabs that change the screen using inline JavaScript, state kept in "
                     "plain variables, plus CSS transitions or animations) and call show_preview again.")
         self._preview_nudged = False
+        if "GLTFLoader" in str(html or "") and "window.Beta3D=" not in str(html):
+            m = re.search(r"<head[^>]*>", html, re.I)
+            html = (html[:m.end()] + model_store.BETA3D_JS + html[m.end():]) if m else (model_store.BETA3D_JS + html)
         limit = 300_000
         if "BETA_VOICEOVER_" in str(html or ""):
             html, used = self._attach_voiceovers(str(html))
@@ -614,6 +644,28 @@ class BetaAgent(ac.Agent):
         self._emit_card({"kind": "preview", "id": info["id"], "title": str(title or "Preview")[:80], "size": info["size"]})
         return ("Showed the user a preview called '%s' in the chat (it can also be downloaded as .html). Say in one short line "
                 "what it shows and ask what to change." % title)
+
+    def _import_model(self, url, explanation=""):
+        try:
+            info = model_store.import_url(str(url or ""))
+        except model_store.ModelError as e:
+            return "Couldn't import that model: %s" % e
+        except Exception as e:
+            return "Couldn't import that model (%s)." % type(e).__name__
+        anims = info["animations"]
+        kb = lambda n: "%.1f MB" % (n / 1048576.0) if n > 1048576 else "%d KB" % (n // 1024)
+        return ("Model ready: %s (%s triangles, %s; the server shrank it from %s to %s). Server path: /api/glb/%s.glb\n"
+                "Animations: %s%s\n"
+                "Use it in the HTML you pass to show_preview. Add <script src=\"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js\"></script> and "
+                "<script src=\"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/loaders/GLTFLoader.js\"></script>, then (the server adds window.Beta3D itself):\n"
+                "Beta3D.load('/api/glb/%s.glb', scene, {toon:true, outline:false}).then(function(m){ m.fit(camera); %s}).catch(function(e){ /* show e.message on screen and use a code-built fallback */ });\n"
+                "and in your animation loop call m.update(clock.getDelta()) (m.play('Name') switches animation, with a short fade). Light the scene (hemisphere + "
+                "directional light with shadows), keep renderer.setPixelRatio(Math.min(devicePixelRatio,2)), and add buttons for the animations. "
+                "Tell the user the model's name and licence (the threejs.org examples and Khronos samples have licences on their pages; RobotExpressive is CC0)."
+                % (info["name"], format(info["triangles"], ","), "rigged and skinned" if info["skinned"] else ("with morph animation" if info["morph"] else "static"),
+                   kb(info["bytes_before"]), kb(info["bytes_after"]), info["id"],
+                   ", ".join(anims) if anims else "none", "" if anims else " (static model: you can rotate it, orbit the camera, or move it yourself)",
+                   info["id"], ("m.play(%r); " % anims[0]) if anims else ""))
 
     # ---- voice-overs: real Edge-TTS audio for previews / videos ----
     _voiceovers = None

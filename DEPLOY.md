@@ -1,3 +1,5 @@
+## 7.4 - Real 3D models in previews: new import_model tool. The server downloads a free .glb from an approved site, shrinks its textures for phones, keeps it, and serves it at /api/glb/<id>.glb (the phone downloads one small cached file). Previews can load it with GLTFLoader and the built-in Beta3D helper (toon / cel shading, outlines, animations). No new settings needed. Models are kept in the server's temp folder, so a Render restart clears them (B.E.T.A. just imports again).
+
 ## 7.3 - Live voice stays in English (language lock), even button row (Interrupt / Hide / Mute / End; Show when hidden), Graphite is the default theme for new users, voice previews retry on 429 and are remembered, new sample sentence for the normal voice preview
 
 ## 7.2 - Live voice compact pill tidied (one clean row: orb, status, Open, Mute, End; the voice picker no longer leaks into it)
