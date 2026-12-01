@@ -276,8 +276,10 @@ list.forEach(function(o){var m=new THREE.MeshBasicMaterial({color:color||0x15101
 m.onBeforeCompile=function(s){s.uniforms.betaThick={value:thick||0.02};s.vertexShader='uniform float betaThick;\n'+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=position+normalize(normal)*betaThick;')};
 var ol=new THREE.Mesh(o.geometry,m);ol.userData.beta_outline=true;o.add(ol)})}
 function shadows(root){root.traverse(function(o){if(o.isMesh&&!o.userData.beta_outline){o.castShadow=true;o.receiveShadow=true}})}
-function load(url,scene,opts){opts=opts||{};return new Promise(function(ok,fail){
-if(!(window.THREE&&THREE.GLTFLoader)){fail(new Error('The 3D model loader did not load'));return}
+function ensureLoader(cb,bad){if(window.THREE&&THREE.GLTFLoader)return cb();if(!window.THREE)return bad(new Error('Three.js did not load'));
+var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+sc.onload=function(){THREE.GLTFLoader?cb():bad(new Error('The 3D model loader did not load'))};sc.onerror=function(){bad(new Error('The 3D model loader did not load'))};document.head.appendChild(sc)}
+function load(url,scene,opts){opts=opts||{};return new Promise(function(ok,fail){ensureLoader(function(){
 new THREE.GLTFLoader().load(url,function(g){var root=g.scene;scene.add(root);shadows(root);if(opts.toon)toon(root,opts.tones);
 var mixer=g.animations&&g.animations.length?new THREE.AnimationMixer(root):null,acts={},cur=null;
 (g.animations||[]).forEach(function(c){acts[c.name]=mixer.clipAction(c)});
@@ -285,5 +287,5 @@ function play(name,fade){var a=acts[name]||acts[Object.keys(acts)[0]];if(!a)retu
 var fr=fit(root,{position:new THREE.Vector3(),lookAt:function(){},updateProjectionMatrix:function(){}},null);
 if(opts.outline)outline(root,fr.radius*0.012);
 ok({root:root,mixer:mixer,names:Object.keys(acts),play:play,update:function(dt){if(mixer)mixer.update(dt)},fit:function(cam,ctl){return fit(root,cam,ctl)},radius:fr.radius})},
-null,function(e){fail(new Error((e&&e.message)||'The model could not be loaded'))})})}
+null,function(e){fail(new Error((e&&e.message)||'The model could not be loaded'))})},fail)})}
 return{load:load,fit:fit,toon:toon,outline:outline,shadows:shadows}})();</script>"""

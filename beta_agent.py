@@ -79,7 +79,7 @@ press effects, smooth CSS transitions and animations, small inline JavaScript th
 box with no internet: keep state in plain JavaScript variables, and never use localStorage, sessionStorage, cookies,
 alert/confirm/prompt, fetch, form submits or external files (use inline SVG, CSS and emoji). The ONE exception is 3D: for 3D scenes load Three.js with exactly
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script> (r128, global THREE) and, only when you use a real model, GLTFLoader from exactly
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/loaders/GLTFLoader.js"></script> (nothing else may be loaded
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script> (nothing else may be loaded
 from the internet). Make 3D look GOOD, not low-poly: his phone has 6 GB of RAM and runs big games, so use real detail: smooth geometry (spheres 48+ segments,
 many small parts, beveled and rounded shapes), MeshStandardMaterial/MeshPhysicalMaterial, a hemisphere light plus a key light with soft
 shadows (renderer.shadowMap.enabled, PCFSoftShadowMap), fog, a gradient sky, textures drawn on the fly with a canvas (clouds, wood, fabric,
@@ -658,7 +658,7 @@ class BetaAgent(ac.Agent):
         return ("Model ready: %s (%s triangles, %s; the server shrank it from %s to %s). Server path: /api/glb/%s.glb\n"
                 "Animations: %s%s\n"
                 "Use it in the HTML you pass to show_preview. Add <script src=\"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js\"></script> and "
-                "<script src=\"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/examples/js/loaders/GLTFLoader.js\"></script>, then (the server adds window.Beta3D itself):\n"
+                "<script src=\"https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js\"></script>, then (the server adds window.Beta3D itself):\n"
                 "Beta3D.load('/api/glb/%s.glb', scene, {toon:true, outline:false}).then(function(m){ m.fit(camera); %s}).catch(function(e){ /* show e.message on screen and use a code-built fallback */ });\n"
                 "and in your animation loop call m.update(clock.getDelta()) (m.play('Name') switches animation, with a short fade). Light the scene (hemisphere + "
                 "directional light with shadows), keep renderer.setPixelRatio(Math.min(devicePixelRatio,2)), and add buttons for the animations. "

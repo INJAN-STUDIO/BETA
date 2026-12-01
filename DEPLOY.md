@@ -1,3 +1,5 @@
+## 7.6 - 3D model loader now comes from jsDelivr (the cdnjs address didn't exist) and the Beta3D helper fetches it itself if a preview forgot it; preview CSP allows cdn.jsdelivr.net scripts
+
 ## 7.5 - Model import now reports the real reason when a download fails (and logs it), so a failure can be diagnosed
 
 ## 7.4 - Real 3D models in previews: new import_model tool. The server downloads a free .glb from an approved site, shrinks its textures for phones, keeps it, and serves it at /api/glb/<id>.glb (the phone downloads one small cached file). Previews can load it with GLTFLoader and the built-in Beta3D helper (toon / cel shading, outlines, animations). No new settings needed. Models are kept in the server's temp folder, so a Render restart clears them (B.E.T.A. just imports again).
