@@ -55,6 +55,10 @@ c = A.app.test_client()
 r = c.get("/api/glb/%s.glb" % info["id"])
 check("route serves the file without login", r.status_code == 200 and r.data[:4] == b"glTF")
 check("route allows the locked preview (CORS) and long caching", r.headers.get("Access-Control-Allow-Origin") == "*" and "immutable" in r.headers.get("Cache-Control", ""))
+from flask import Response as _R
+with A.app.test_request_context("/api/preview/abc"):
+    _csp = A._security_headers(_R("x", status=200)).headers.get("Content-Security-Policy", "")
+check("preview may read blob: textures (connect-src has blob:)", "connect-src 'self' blob: data:" in _csp and "img-src data: blob:" in _csp)
 check("missing model is a clear 404", c.get("/api/glb/" + "0" * 24 + ".glb").status_code == 404)
 import types
 for _n in ("openai",):

@@ -1,3 +1,5 @@
+## 7.9 - 3D model fix: the preview's security rules now allow blob:/data: fetches, which GLTFLoader uses to read a model's textures (this was the 'Failed to fetch' error)
+
 ## 7.8 - 3D models now travel inside the preview page itself (nothing to download, so the locked box can't block it); the helper reads the model itself and gives a precise error for each failure (download, 404, unreadable file, setup)
 
 ## 7.7 - 3D previews with a model show a red error box on screen if the loader, the model or the page script fails, so problems can be seen and reported
