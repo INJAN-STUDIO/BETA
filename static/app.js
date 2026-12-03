@@ -2714,14 +2714,38 @@ async function openChatWithEffect(fromId) {
   from.classList.add('hidden'); card.classList.remove('unlocking');
 }
 
-async function startApp(fromId) {
-  const statePromise = api('/api/state').then((s) => ({ s }), (e) => ({ e }));   // load the chat while the effect plays
-  if (fromId) await openChatWithEffect(fromId); else showOnly('app');
-  const got = await statePromise;
-  if (got.e) { addMessage('error', got.e.message); return; }
+// Everything that makes the first screen look finished: web fonts, and the pictures in the chat you are about to see.
+// Waits at most a couple of seconds so a slow picture can never trap you on the loading screen.
+function settleFirstPaint() {
+  const waits = [];
+  try { if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready); } catch (e) { /* no font API */ }
+  chat.querySelectorAll('img').forEach((im) => {
+    if (im.complete) return;
+    waits.push(new Promise((res) => { im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); }));
+  });
+  return Promise.race([Promise.all(waits), sleep(2500)]);
+}
+
+// The loading screen (or the Unlock button) stays until the chat, your settings and the first picture are really ready.
+async function startApp(fromId, onRevealed) {
+  const say = (t) => {
+    if (fromId === 'wake') $('wake-text').textContent = t;
+    else if (fromId === 'login') { const b = $('login-btn'); if (b) b.innerHTML = iconSvg('lock') + t; }
+  };
+  const done = () => { if (onRevealed) { try { onRevealed(); } catch (e) { /* cosmetic */ } } };
+  say('Loading your chat…');
+  let got;
+  try { got = { s: await api('/api/state') }; } catch (e) { got = { e }; }
+  if (got.e) {                                   // couldn't load the chat: open the app anyway and say why
+    if (fromId) await openChatWithEffect(fromId); else showOnly('app');
+    done(); addMessage('error', got.e.message); return;
+  }
   let st = got.s;
-  applyAccount(st.user);
-  if (ME && !ME.owner && !ME.interview_done) {                 // a friend's first login: a short interview first
+  applyAccount(st.user);                         // theme and name are applied before anything is shown
+  const needsInterview = !!(ME && !ME.owner && !ME.interview_done);
+  if (needsInterview) {                          // a friend's first login: open the app, then a short interview
+    if (fromId) await openChatWithEffect(fromId); else showOnly('app');
+    done();
     await runInterview();
     const again = await api('/api/state').catch(() => null);
     if (again) st = again;
@@ -2731,7 +2755,13 @@ async function startApp(fromId) {
   else if (!st.history.length) addMessage('ai', "Hi " + (ME ? ME.name : 'there') + ", I'm **B.E.T.A.** I can search the web, find photos, watch YouTube videos, read what you attach, and remember things for you. What do you need?");
   st.history.forEach((m) => addMessage(m.role === 'user' ? 'user' : 'ai', m.text));
   updateUsage(st.usage);
-  scrollDown(true);
+  if (!needsInterview) {
+    say('Almost ready…');
+    await settleFirstPaint();
+    if (fromId) await openChatWithEffect(fromId); else showOnly('app');
+    done();
+  }
+  scrollDown(true); setTimeout(() => scrollDown(true), 60); setTimeout(() => scrollDown(true), 400);
   syncPushSub();
   setTimeout(autoEnableNotify, 3000);
   startK10Watch();
@@ -2751,15 +2781,17 @@ async function doLogin() {
   $('login-error').textContent = '';
   const btn = $('login-btn');
   btn.disabled = true; btn.classList.add('loading'); btn.innerHTML = iconSvg('lock') + 'Unlocking…';
+  const resetBtn = () => { btn.disabled = false; btn.classList.remove('loading'); btn.innerHTML = iconSvg('unlock') + 'Unlock'; };
   try {
     await api('/api/login', { method: 'POST', body: { password: pw } });
     $('password').value = '';
-    startApp('login');
+    startApp('login', resetBtn);                     // the button keeps saying what it is doing until the chat is ready
   } catch (e) {
     $('login-error').textContent = e.message;
     const card = document.querySelector('#login .screen-card');
     card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');   // shake on a wrong password
-  } finally { btn.disabled = false; btn.classList.remove('loading'); btn.innerHTML = iconSvg('unlock') + 'Unlock'; }
+    resetBtn();
+  }
 }
 $('login-btn').addEventListener('click', doLogin);
 $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
