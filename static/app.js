@@ -19,10 +19,10 @@ const sfx = (() => {
   const LEVELS = [0.35, 0.6, 0.9], LEVEL_NAMES = ['Low', 'Medium', 'High'];
   const get = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
   const put = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
-  let ctx = null, master = null, last = 0;
+  let ctx = null, master = null, last = 0, warpNoise = null;
   let on = get('beta_sfx', '1') === '1';
   let level = parseInt(get('beta_sfx_vol', '1'), 10); if (!(level >= 0 && level <= 2)) level = 1;
-  const PRIORITY = { error: 1, reply: 1, mail: 1 };                  // these are never skipped just because another sound just played
+  const PRIORITY = { error: 1, reply: 1, mail: 1, warp: 1 };                  // these are never skipped just because another sound just played
 
   function audio() {
     if (!ctx) {
@@ -66,6 +66,36 @@ const sfx = (() => {
     mail:  (c) => { tone(c, { f1: 784, dur: 0.14, gain: 0.2, echo: true }); tone(c, { f1: 1047, dur: 0.26, gain: 0.18, at: 0.12, echo: true }); },
     theme: (c) => { tone(c, { f1: 400, f2: 800, dur: 0.18, gain: 0.16 }); tone(c, { f1: 600, f2: 900, dur: 0.14, gain: 0.08, at: 0.06 }); },
     pop:   (c) => tone(c, { f1: 350, f2: 520, dur: 0.07, type: 'triangle', gain: 0.2 }),
+    // Soft "warp jump" for unlocking (8.3): a slow rising shimmer, a deep soft swell when the chat arrives, then gentle sparkles.
+    warp:  (c) => {
+      const T = (x) => c.currentTime + x;
+      const env = (g, at, dur, peak, swell, attack) => {
+        g.gain.setValueAtTime(0.0001, T(at));
+        if (swell) { g.gain.exponentialRampToValueAtTime(peak, T(at + dur * 0.95)); g.gain.linearRampToValueAtTime(0, T(at + dur)); }
+        else { g.gain.exponentialRampToValueAtTime(peak, T(at + (attack || 0.06))); g.gain.exponentialRampToValueAtTime(0.0001, T(at + dur)); }
+      };
+      if (!warpNoise) {
+        warpNoise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+        const d = warpNoise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      const hush = (type, f0, f1, q, at, dur, peak, swell) => {
+        const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+        s.buffer = warpNoise; s.loop = true; f.type = type; f.Q.value = q;
+        f.frequency.setValueAtTime(f0, T(at)); f.frequency.exponentialRampToValueAtTime(f1, T(at + dur));
+        env(g, at, dur, peak, swell); s.connect(f); f.connect(g); g.connect(master); s.start(T(at)); s.stop(T(at + dur + 0.05));
+      };
+      const sine = (type, f0, f1, at, dur, peak, swell, lp0, lp1) => {
+        const o = c.createOscillator(), g = c.createGain(); let node = o;
+        o.type = type; o.frequency.setValueAtTime(f0, T(at)); o.frequency.exponentialRampToValueAtTime(f1, T(at + dur));
+        if (lp0) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(lp0, T(at)); f.frequency.exponentialRampToValueAtTime(lp1, T(at + dur)); o.connect(f); node = f; }
+        env(g, at, dur, peak, swell); node.connect(g); g.connect(master); o.start(T(at)); o.stop(T(at + dur + 0.05));
+      };
+      hush('highpass', 120, 3900, 0.7, 0, 1.8, 0.117, true);        // rising air
+      sine('triangle', 55, 240, 0, 1.8, 0.084, true, 150, 1320);    // low hum rising
+      sine('sine', 80, 28, 1.8, 1.2, 0.6);                          // soft deep swell as the chat arrives
+      hush('lowpass', 1800, 120, 0.7, 1.8, 1.05, 0.126);            // whoosh fading away
+      [1200, 1800, 2400, 3200].forEach((f, i) => sine('sine', f, f, 1.95 + i * 0.105, 0.75, 0.054));   // sparkles
+    },
   };
   function play(name, force) {
     if (!on && !force) return;
@@ -2694,24 +2724,53 @@ async function waitForServer() {
   }
 }
 
-// The "unlock" effect: the form drops away, the logo winds up and bursts, and the chat opens as a
-// circle that grows out of the logo. Used from the login screen (and the wake screen when you're
-// already logged in). Skipped for people who've asked their phone to reduce motion.
+// The "unlock" effect (8.3, "warp jump", soothing): stars drift out of the logo and slowly stream faster, the form melts
+// away, a soft glow, and the chat settles in from just beyond the screen. About 3 seconds, with a soft sound.
+// Used from the login screen (and the wake screen when you're already logged in). Skipped when the phone asks to reduce motion.
 async function openChatWithEffect(fromId) {
   const from = $(fromId), logo = from && from.querySelector('.logo-wrap'), card = from && from.querySelector('.screen-card');
   if (!logo || reducedMotion()) { showOnly('app'); return; }
-  const r = logo.getBoundingClientRect(), app = $('app'), pr = app.parentNode.getBoundingClientRect();
-  const cx = r.left + r.width / 2 - pr.left, cy = r.top + r.height / 2 - pr.top;   // relative to the app's container
-  card.classList.add('unlocking');
-  await sleep(420);                                    // wind-up: the form fades, the logo squashes
-  app.style.setProperty('--cx', cx + 'px'); app.style.setProperty('--cy', cy + 'px');
-  const ring = document.createElement('div');
-  ring.className = 'portal-ring'; ring.style.setProperty('--cx', cx + 'px'); ring.style.setProperty('--cy', cy + 'px');
-  app.parentNode.appendChild(ring);
-  app.classList.remove('hidden', 'leaving'); app.classList.add('reveal');
-  await sleep(1000);
-  app.classList.remove('reveal'); ring.remove();
-  from.classList.add('hidden'); card.classList.remove('unlocking');
+  const app = $('app'), host = app.parentNode, pr = host.getBoundingClientRect(), r = logo.getBoundingClientRect();
+  const cx = r.left + r.width / 2 - pr.left, cy = r.top + r.height / 2 - pr.top;
+  const W = pr.width, H = pr.height, dpr = Math.min(window.devicePixelRatio || 1, 2), K = 1.5;   // K = how much slower than the punchy version
+  const cv = document.createElement('canvas');
+  cv.className = 'warp-canvas'; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  host.appendChild(cv);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const stars = [];
+  for (let i = 0; i < 150; i++) stars.push({ a: Math.random() * 6.283, d: 4 + Math.random() * 30, v: 0.5 + Math.random() * 1.6 });
+  card.classList.add('warping');
+  sfx.play('warp');
+  const t0 = performance.now(), TOTAL = 3000;
+  let outDone = false, inDone = false;
+  await new Promise((resolve) => {
+    const tick = (now) => {
+      const ms = now - t0, t = ms / 1000 / K;             // t is in "punchy seconds"; the whole show is 1.5x longer
+      g.clearRect(0, 0, W, H);
+      const w = Math.min(Math.max(t / 1.2, 0), 1), sp = w * w * 9 + 0.05;
+      if (t < 1.45) {
+        const fade = t > 1.2 ? Math.max(0, 1 - (t - 1.2) / 0.25) : 1;
+        for (const s of stars) {
+          const d = s.d * s.v * (0.4 + sp * sp * 0.9) * (1 + t * 1.4), len = 2 + sp * sp * s.v * 22 * (0.3 + w);
+          g.strokeStyle = 'rgba(200,246,255,' + ((0.2 + 0.6 * w) * fade) + ')'; g.lineWidth = 0.6 + w * 1.6;
+          g.beginPath(); g.moveTo(cx + Math.cos(s.a) * Math.max(0, d - len), cy + Math.sin(s.a) * Math.max(0, d - len));
+          g.lineTo(cx + Math.cos(s.a) * d, cy + Math.sin(s.a) * d); g.stroke();
+        }
+      }
+      if (!outDone && t >= 0.95) { outDone = true; from.classList.add('warp-out'); }
+      if (!inDone && t >= 1.2) {
+        inDone = true;
+        app.classList.remove('hidden', 'leaving'); app.classList.add('warp');
+        const fl = document.createElement('div'); fl.className = 'warp-flash';
+        fl.style.setProperty('--cx', cx + 'px'); fl.style.setProperty('--cy', cy + 'px'); host.appendChild(fl);
+        try { fl.animate([{ opacity: 0.3 }, { opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => fl.remove(); } catch (e) { fl.remove(); }
+      }
+      if (ms >= TOTAL) resolve(); else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  cv.remove(); app.classList.remove('warp');
+  from.classList.add('hidden'); from.classList.remove('warp-out'); card.classList.remove('warping');
 }
 
 // Everything that makes the first screen look finished: web fonts, and the pictures in the chat you are about to see.

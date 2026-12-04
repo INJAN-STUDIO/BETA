@@ -1,3 +1,5 @@
+## 8.3 - New soothing unlock effect, 'warp jump': stars drift out of the logo and slowly stream faster, the form melts away, a soft glow, then the chat settles in from just beyond the screen (about 3 seconds). It has its own soft sound (rising air and hum, a deep gentle swell, small sparkles) made live in the phone, so nothing extra downloads, and it follows the Sound setting. Reduced-motion phones skip it
+
 ## 8.2 - The loading screen stays until the chat, your theme and the first pictures are really ready (the chat used to open empty and fill in afterwards). The screen says 'Loading your chat…' then 'Almost ready…'; the Unlock button keeps saying what it is doing
 
 ## 8.1 - Camera direction for 3D stories: s.view('wide'|'medium'|'close'|'face'|'behind'|'side'|'low'|'top', seconds) frames any model correctly (distances scale with the model's size), moves smoothly, and follows the character when he moves. B.E.T.A. no longer picks raw camera numbers
